@@ -109,6 +109,13 @@ public static partial class UI
     /// <inheritdoc cref="Reactive.Effect(Action, string, int)"/>
     public static Effect Effect(Action fn, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
         Reactive.Effect(fn, file, line);
+
+    /// <inheritdoc cref="Reactive.Watch{T}(Signal{T}, Action{T})"/>
+    public static Effect Watch<T>(Signal<T> source, Action<T> action) => Reactive.Watch(source, action);
+
+    /// <inheritdoc cref="Reactive.Watch{T}(Func{T}, Action{T})"/>
+    public static Effect Watch<T>(Func<T> source, Action<T> action) => Reactive.Watch(source, action);
+
     /// <inheritdoc cref="Reactive.Batch"/>
     public static void Batch(Action fn) => Reactive.Batch(fn);
 

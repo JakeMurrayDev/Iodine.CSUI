@@ -20,20 +20,15 @@ static class DiffView
     public static Node Build(DiffModel diff, Changes? changes)
     {
         var rows = Memo<IReadOnlyList<int>>(() => new EveryRow(diff.Read));
-        // a font's widest digit, a little over, so that the longest line ends inside
-        float column = Look.CodeSize * 0.62f;
-        var width = Memo(() => diff.Read > 0 ? GutterWidth + (diff.Document!.Widest * column) + 24 : 0);
-        var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width));
+        var width = Memo(() => Length.Characters(diff.Read > 0 ? diff.Document!.Widest : 0));
+        var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width)).StartsOverWith(() => diff.Document);
         diff.Selection.Layout = list;
-        Node view = list;
-        void ToTop() => view.ScrollOffset = Point.Zero;
-        diff.Replaced += ToTop;
-        OnCleanup(() => diff.Replaced -= ToTop);
         return Div().Flex1().MinH(0).FlexCol().Children(
             Head(diff, changes),
             Div().Flex1().MinH(0).FlexCol().Children(
-                diff.Selection.Root(view.Flex1().OverflowScroll().Label("Diff").Role(Role.Group).Bg(static t => t.Background)),
-                Look.Empty(() => What(diff)).Hidden(() => What(diff).Length == 0)));
+                diff.Selection.Root(list.Node.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),
+                Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20).Hidden(() => What(diff).Length == 0)
+                    .Child(Text(() => What(diff)).TextColor(static t => t.TextMuted).TextCenter())));
     }
 
     static string What(DiffModel diff) => diff switch
@@ -54,14 +49,8 @@ static class DiffView
         {
             string Verb() => diff.Source == DiffSource.Staged ? "Unstage" : "Stage";
             head.Child(Mac.Button(Text(() => Verb() + " Selected Lines"), size: MacControlSize.Small).FlexNone()
-                .Hidden(() => !changes.TakesParts || diff.ChosenLines is null)
-                .OnClick(_ =>
-                {
-                    if (Untrack(() => diff.ChosenLines) is var (first, end))
-                    {
-                        changes.MoveLines(first, end);
-                    }
-                }));
+                .Hidden(() => !changes.CanMoveLinesChosen)
+                .OnClick(_ => changes.MoveLinesChosen()));
         }
 
         return head;
@@ -75,10 +64,10 @@ static class DiffView
         }
     }
 
-    static Node Row(VirtualRow<int> row, DiffModel diff, Changes? changes, Memo<float> width)
+    static Node Row(VirtualRow<int> row, DiffModel diff, Changes? changes, Memo<Length> width)
     {
+        // read over for each line, so what a binding reads first is the memo, which differs for another line or another document
         var text = new CodeText();
-        int version = 0;
         var line = Memo(() =>
         {
             int at = row.Item;
@@ -88,22 +77,17 @@ static class DiffView
             }
 
             text.Read(document, at);
-            return (Version: ++version, Line: document[at]);
+            return (Document: document, Line: document[at]);
         });
-        var parts = new TextPart[CodeText.MostRuns];
-        for (int i = 0; i < parts.Length; i++)
+        var code = Text(b =>
         {
-            int run = i;
-            parts[i] = Text(b =>
+            bool muted = line.Value.Line.Kind is DiffLineKind.Hunk or DiffLineKind.Note or DiffLineKind.NoNewline;
+            var theme = Themes.Current;
+            foreach (var run in text.Runs)
             {
-                _ = line.Value;
-                b.Append(text.Run(run));
-            }).TextColor(t =>
-            {
-                var kind = line.Value.Line.Kind;
-                return kind is DiffLineKind.Hunk or DiffLineKind.Note or DiffLineKind.NoNewline ? t.TextMuted : Look.Code(t, text.KindOf(run));
-            });
-        }
+                b.Append(text.Shown.Slice(run.Start, run.Length), muted ? theme.TextMuted : Look.Code(theme, run.Kind));
+            }
+        });
 
         Node Number(Func<DiffLine, int> of) => Text(b =>
         {
@@ -123,12 +107,13 @@ static class DiffView
         {
             gutter.Child(Mac.Button(Text(() => diff.Source == DiffSource.Staged ? "Unstage Hunk" : "Stage Hunk").Font(FontFamily.SystemUI), size: MacControlSize.Mini)
                 .Absolute().Start(6).Top(1)
+                .DefaultLabel(b => b.Append(diff.Source == DiffSource.Staged ? "Unstage Hunk" : "Stage Hunk").Append(" at Line ").Append(line.Value.Line.New))
                 .Hidden(() => line.Value.Line.Kind != DiffLineKind.Hunk || !changes.TakesParts)
-                .OnClick(_ => changes.MoveHunk(Untrack(() => row.Item))));
+                .OnClick(_ => changes.MoveHunk(row.Item)));
         }
 
-        return Div().H(Look.CodeRow).MinW(() => width.Value).FlexRow().ItemsCenter().FixedTextSize().FontMono().TextSize(Look.CodeSize)
+        return Div().H(Look.CodeRow).Pr(24).FlexRow().ItemsCenter().FixedTextSize().FontMono().TextSize(Look.CodeSize)
             .Bg(t => Look.LineOf(t, line.Value.Line.Kind))
-            .Children(gutter, diff.Selection.Line(Text(parts).H(Look.CodeRow).NoWrap().Flex1(), row));
+            .Children(gutter, diff.Selection.Line(code.H(Look.CodeRow).MinW(() => width.Value).NoWrap().Flex1(), row));
     }
 }

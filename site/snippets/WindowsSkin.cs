@@ -125,6 +125,20 @@ static class WindowsSkin_
         #endregion
     }
 
+    static Node About(Action<string> delete)
+    {
+        #region win-alert-about
+        var deleting = Signal<string?>(null);                       // the file to ask about
+        return Div().Children(
+            Win.Button("Delete…").OnClick(_ => deleting.Value = "Report.pdf"),
+            Win.ContentDialog(deleting, file => $"Delete “{file}”?", _ => "You can’t undo this.",
+            [
+                new WinDialogButton<string>("Delete", delete, IsDefault: true),
+                new WinDialogButton<string>("Cancel"),
+            ]));
+        #endregion
+    }
+
     static Node Popups(Signal<bool> replacing, Signal<bool> saved)
     {
         #region win-popups

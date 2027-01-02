@@ -128,22 +128,28 @@ public static partial class Win
     public static Node ListView<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
         string? label = null, Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true, bool selectionBoxes = false)
         where T : notnull
+        where TKey : notnull =>
+        ListOf(new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears }, items, content, label, rowHeight, selectionBoxes,
+            fills: false, null);
+
+    /// <summary>Builds a list of a headless one, with a row for every item and the options given.</summary>
+    /// <remarks>
+    /// The app keeps <paramref name="list"/> to give a row focus, to read the rows selected and to show an item. What it says of the
+    /// keys, the selection, a context menu for the rows and what is selected after a removal holds here.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order shown: those of the list box.</param>
+    /// <param name="content">Builds a row's content from its item.</param>
+    /// <param name="options">How the list looks and is named.</param>
+    /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it or it <see cref="WinListOptions.Fills"/>.</returns>
+    public static Node ListView<T, TKey>(HL.ListBox<TKey> list, ListCollection<T, TKey> items, Func<T, Node> content, WinListOptions options)
+        where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
-        var chosen = list.Selection;
-        var root = Div().W(300).H(200).FlexCol().OverflowYScroll()
-            .For(() => items.Items, item =>
-            {
-                var key = items.KeyOf(item);
-                return list.Item(Row(rowHeight, () => chosen.IsSelected(key), () => content(item), selectionBoxes ? list.SelectionBox(Div(), key) : default), key);
-            });
-        if (label is not null)
-        {
-            root.Label(label);
-        }
-
-        return list.Root(root);
+        ArgumentNullException.ThrowIfNull(options);
+        return ListOf(list, items, content, options.Label, options.RowHeight, options.SelectionBoxes, options.Fills, options.Empty);
     }
 
     /// <summary>Builds a list of any length as WinUI draws one, with rows only for the items in view.</summary>
@@ -184,15 +190,84 @@ public static partial class Win
     public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight, bool selectionBoxes,
         Func<VirtualRow<T>, Node> content)
         where T : notnull
+        where TKey : notnull =>
+        ListOf(list, items, key, content, null, rowHeight, selectionBoxes, fills: false, null);
+
+    /// <summary>Builds a list of any length, with rows only for the items in view and the options given.</summary>
+    /// <remarks>
+    /// It behaves and looks as the list
+    /// <see cref="ListView{T, TKey}(HL.ListBox{TKey}, ListCollection{T, TKey}, Func{T, Node}, WinListOptions)"/>
+    /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order of the list box's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="content">Builds a row's content.</param>
+    /// <param name="options">How the list looks and is named.</param>
+    /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it or it <see cref="WinListOptions.Fills"/>.</returns>
+    public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<VirtualRow<T>, Node> content,
+        WinListOptions options)
+        where T : notnull
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ListOf(list, items, key, content, options.Label, options.RowHeight, options.SelectionBoxes, options.Fills, options.Empty);
+    }
+
+    static Node ListOf<T, TKey>(HL.ListBox<TKey> list, ListCollection<T, TKey> items, Func<T, Node> content,
+        string? label, float rowHeight, bool selectionBoxes, bool fills, Func<Node>? empty)
+        where T : notnull
+        where TKey : notnull
+    {
+        var chosen = list.Selection;
+        var root = Pane(Div(), 300, 200, fills).FlexCol().OverflowYScroll()
+            .For(() => items.Items, item =>
+            {
+                var key = items.KeyOf(item);
+                return list.Item(Row(rowHeight, () => chosen.IsSelected(key), () => content(item), selectionBoxes ? list.SelectionBox(Div(), key) : default), key);
+            });
+        return list.Root(Named(OrEmpty(root, list.Items, empty), label));
+    }
+
+    static Node ListOf<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<VirtualRow<T>, Node> content,
+        string? label, float rowHeight, bool selectionBoxes, bool fills, Func<Node>? empty)
+        where T : notnull
         where TKey : notnull
     {
         var chosen = list.Selection;
         var rows = VirtualList(items, rowHeight, row => list.Item(
             Row(rowHeight, () => chosen.IsSelected(key(row.Item)), () => content(row), selectionBoxes ? list.SelectionBox(Div(), row, key) : default), row, key));
         list.Layout = rows;
-        Node root = rows;
-        return list.Root(root.W(300).H(200));
+        return list.Root(Named(OrEmpty(Pane(rows, 300, 200, fills), list.Items, empty), label));
     }
+
+    /// <summary>Gives a list or a table a size of its own, or the room it is given.</summary>
+    static Node Pane(Node node, float width, float height, bool fills)
+    {
+        if (fills)
+        {
+            return node.Flex1().MinW(0).MinH(0);
+        }
+
+        node.H(height);
+        return width > 0 ? node.W(width) : node;
+    }
+
+    static Node Named(Node node, string? label) => label is null ? node : node.Label(label);
+
+    /// <summary>Adds what a list shows in its middle while it has no rows.</summary>
+    static Node OrEmpty<TKey>(Node rows, IKeyedCollection<TKey> items, Func<Node>? empty)
+        where TKey : notnull =>
+        empty is null ? rows : WithEmpty(rows, items, empty);
+
+    static Node WithEmpty<TKey>(Node rows, IKeyedCollection<TKey> items, Func<Node> empty)
+        where TKey : notnull =>
+        rows.Show(() => items.Count == 0, () => Middle(empty()));
+
+    static Node Middle(Node content) =>
+        Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20).TextCenter().Child(content);
 
     /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected, or <paramref name="box"/> checked.</summary>
     /// <remarks>A screen reader hears that the row is selected, so the box would only say it again.</remarks>

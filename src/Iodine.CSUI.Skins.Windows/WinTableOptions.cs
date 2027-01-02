@@ -31,6 +31,13 @@ public sealed record WinTableOptions<T>
     /// without boxes. The column's id is <c>"selection"</c>.</remarks>
     public bool SelectionBoxes { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether the table is its pane, and not a box in one.</summary>
+    /// <value><see langword="true"/> for one that takes the room it is given and has no height of its own. The default is
+    /// <see langword="false"/>.</value>
+    /// <remarks>Put it in a flex row or column that has a size, such as a pane of a split view. It is as <c>Flex1().MinW(0).MinH(0)</c>
+    /// makes a node.</remarks>
+    public bool Fills { get; init; }
+
     /// <summary>Gets or initializes what shows in place of the rows while there are none.</summary>
     /// <value>A function that builds it, in the middle of the table under the header; or <see langword="null"/> for nothing.</value>
     public Func<Node>? Empty { get; init; }

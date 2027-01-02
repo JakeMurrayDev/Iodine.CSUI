@@ -21,19 +21,14 @@ static class Program
             Themes.Mode = ThemeMode.Dark;
         }
 
-        using var window = new PlatformWindow(
-            new WindowOptions { Title = "Purser", Size = new Size(1280, 800), MinimumSize = new Size(1060, 560), TitleBar = TitleBarStyle.Hidden },
-            TextSystem.CreateDefault());
         var today = DateOnly.FromDateTime(DateTime.Today);
-        using var content = SignalWindow.Mount(window, () =>
+        var options = new WindowOptions { Title = "Purser", Size = new Size(1280, 800), MinimumSize = new Size(1060, 560), TitleBar = TitleBarStyle.Hidden };
+        SignalWindow.Open(options, window =>
         {
             var app = new PurserApp(Seed.Make(today), today, name => Dialogs.SaveFile(
                 [new FileFilter("Comma-separated values", "csv")], Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), name), window));
             return app.Build(() => Win.TitleBar(window, static () => "Purser"));
-        });
-        content.Keymap = PurserApp.Keys;
-        window.Input += e => content.Dispatch(e);
-        window.Frame += () => content.Draw();
-        window.Run();
+        }).Keymap = PurserApp.Keys;
+        Platform.Run();
     }
 }

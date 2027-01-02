@@ -37,7 +37,7 @@ namespace Iodine.CSUI;
 /// as a click in it, as in other macOS apps.
 /// </para>
 /// </remarks>
-public static unsafe class Platform
+public static unsafe partial class Platform
 {
     static bool s_started, s_quit, s_inFrame;
     static int s_thread;
@@ -238,7 +238,9 @@ public static unsafe class Platform
 
     /// <summary>
     /// What SDL is told before it starts, where a window's needs aren't a game's: among it that the screen may sleep, and what a
-    /// Linux desktop says of an app that keeps it on, which would be "Playing a game".
+    /// Linux desktop says of an app that keeps it on, which would be "Playing a game". On a Mac a click with Control held is a
+    /// right click, by the keys AppKit says were down at the click: those the window last heard of may be older, as for a click
+    /// that brings the app forward. Under another platform's conventions, where Control selects, it isn't.
     /// </summary>
     internal static void SetHints()
     {
@@ -248,6 +250,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
         SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
+        HintClicks();
         if (IsPhone)
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
@@ -258,6 +261,30 @@ public static unsafe class Platform
         if (OperatingSystem.IsAndroid())
         {
             SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"u8);
+        }
+    }
+
+    static void HintClicks() =>
+        SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, PlatformConventions.Current.Platform.IsApple() ? "1"u8 : "0"u8);
+
+    /// <summary>
+    /// The conventions changed, on any thread: SDL hears what a click with Control held is now, which it looks up at each click.
+    /// Those the UI thread follows are the ones that count.
+    /// </summary>
+    internal static void ConventionsChanged()
+    {
+        if (!OperatingSystem.IsMacOS() || !IsStarted)
+        {
+            return;
+        }
+
+        if (OnUIThread)
+        {
+            HintClicks();
+        }
+        else
+        {
+            Post(HintClicks);
         }
     }
 
@@ -298,6 +325,28 @@ public static unsafe class Platform
 
     /// <summary>The open windows, the one the person used last first.</summary>
     static readonly List<PlatformWindow> s_byUse = [];
+
+    /// <summary>Gets the app's open windows, in the order they opened.</summary>
+    /// <value>
+    /// The windows as they are now: the list follows them, so keep none of it between passes of the loop. One told to close is in it
+    /// until it has: it is gone as its <see cref="PlatformWindow.Closed"/> is raised. Empty before the first.
+    /// </value>
+    /// <remarks>Read it on the UI thread. Every window of the app's is in it, that of <c>DevTools</c> too while it is open.</remarks>
+    public static IReadOnlyList<PlatformWindow> Windows { get; } = s_windows.AsReadOnly();
+
+    /// <summary>Gets the window the person works in: the one the keyboard goes to or, while another app has it, the one it went to last.</summary>
+    /// <value>The window, or <see langword="null"/> while none is open. One told to close is never it.</value>
+    /// <remarks>
+    /// It is the one to show a dialog over, or to run a command of the app's menu in. While the person works in the <c>DevTools</c> of a
+    /// window it is theirs, as they have a window of their own: an app that looks for one of its own by it has to expect one it
+    /// didn't open. Read it on the UI thread.
+    /// <see cref="PlatformWindow.IsActive"/> says whether the keyboard goes to it now.
+    /// </remarks>
+    public static PlatformWindow? ActiveWindow =>
+        SceneBook<PlatformWindow>.Front(s_byUse, static w => w.TakesInput && !w.IsClosing, static w => !w.IsAway);
+
+    /// <summary>The fonts the window used last draws with, which a new one shares unless it is given others.</summary>
+    internal static TextSystem? SharedText => s_byUse.Count > 0 ? s_byUse[0].Text : null;
 
     /// <summary>The person turned to a window: it took the keyboard, or was pressed, or came to the front.</summary>
     internal static void Used(PlatformWindow window)
@@ -429,17 +478,68 @@ public static unsafe class Platform
     }
 
     /// <summary>Runs the loop until every window has closed or <see cref="Quit"/> is called.</summary>
-    /// <remarks>On an iPad it goes on without a window for an app that handles <see cref="WindowRequested"/>, until the system ends the app.</remarks>
+    /// <remarks>
+    /// <para>The windows still open after <see cref="Quit"/> that <c>SignalWindow.Open</c> opened close before this returns, the newest
+    /// first, and their <see cref="PlatformWindow.Closed"/> is raised. A window the app made itself is the app's to dispose.</para>
+    /// <para>On an iPad it goes on without a window for an app that handles <see cref="WindowRequested"/>, until the system ends the app.</para>
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL failed to start.
     /// </exception>
     public static void Run()
     {
         Start();
+        MayShow = true;
         s_quit = false;
         while (!s_quit && (s_windows.Count > 0 || (OperatingSystem.IsIOS() && UIKitScenes.MayOpen)))
         {
             RunOnce();
+        }
+
+        CloseFilled();
+    }
+
+    /// <summary>The open windows that were opened with their content, in the order they opened; null before the first.</summary>
+    static List<IOpenWindow>? s_filled;
+
+    /// <summary>A window goes as the loop ends, unless it has closed by then and <see cref="Emptied"/> was called.</summary>
+    internal static void Filled(IOpenWindow window) => (s_filled ??= []).Add(window);
+
+    internal static void Emptied(IOpenWindow window) => s_filled?.Remove(window);
+
+    /// <summary>
+    /// The loop has ended: closes the windows opened with their content, as nobody else holds them, so that their cleanups run and
+    /// their handlers hear of it. The newest goes first, as with <c>using</c>, so an owner is there while what it opened closes. An error
+    /// keeps none of the others open. What these told to close goes too, as it would at the end of a pass; one they open stays.
+    /// </summary>
+    internal static void CloseFilled()
+    {
+        if (s_filled is not { Count: > 0 } filled)
+        {
+            return;
+        }
+
+        ExceptionDispatchInfo? first = null;
+        foreach (var window in Enumerable.Reverse(filled.ToArray()))
+        {
+            Try(window.Dispose, ref first);
+        }
+
+        foreach (var window in s_windows.ToArray())
+        {
+            if (window.IsClosing)
+            {
+                Try(window.Destroy, ref first);
+            }
+        }
+
+        first?.Throw();
+
+        static void Try(Action close, ref ExceptionDispatchInfo? first)
+        {
+            try { close(); }
+            catch (Exception error) when (Diagnostics.Handled(error)) { }
+            catch (Exception error) { first ??= ExceptionDispatchInfo.Capture(error); }
         }
     }
 
@@ -447,7 +547,10 @@ public static unsafe class Platform
     internal static bool Quitting => s_quit;
 
     /// <summary>Makes <see cref="Run"/> return after the current pass.</summary>
-    /// <remarks>It ends the app at once, asking no one: the user's own ways to quit raise <see cref="QuitRequested"/> instead.</remarks>
+    /// <remarks>
+    /// It ends the app at once, asking no one: the user's own ways to quit raise <see cref="QuitRequested"/> instead. Windows opened with
+    /// <c>SignalWindow.Open</c> close as <see cref="Run"/> returns, without their <see cref="PlatformWindow.CloseRequested"/>.
+    /// </remarks>
     public static void Quit()
     {
         s_quit = true;
@@ -1048,8 +1151,11 @@ public static unsafe class Platform
 /// an assistive technology connects.
 /// </para>
 /// </remarks>
-public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
+public sealed unsafe partial class PlatformWindow : IOpenWindow, IClipboard, IWindowHost
 {
+    /// <summary>On a Mac SDL does, told by <see cref="Platform.SetHints"/>.</summary>
+    bool IOpenWindow.JudgesClicks => OperatingSystem.IsMacOS();
+
     SDL_Window* _window;
     IntPtr _metalView;
     Surface* _surface;
@@ -1433,6 +1539,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         UpdateAccessBounds();
         FollowScreen();
         Platform.Add(this);
+        Platform.MayShow = true;
         if (OperatingSystem.IsIOS())
         {
             UIKitScenes.Settle(this, place, options, waits);
@@ -2440,8 +2547,16 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         if (_window != null && Closed is { } closed)
         {
             Closed = null;
-            closed();
+            try { closed(); }
+            finally { Release(); }
+            return;
         }
+
+        Release();
+    }
+
+    void Release()
+    {
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();

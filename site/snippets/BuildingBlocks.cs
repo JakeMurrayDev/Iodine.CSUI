@@ -70,9 +70,8 @@ static class BuildingBlocks_
                 }
             },
         };
-        var details = new ChangeDetails(ChangeReason.None);       // what caused it: code, here
-        chosen.Replace(1, ref details);
-        chosen.Toggle(4, ref details);
+        chosen.Replace(1);                                          // the app's own change
+        chosen.Toggle(4);
         bool four = chosen.IsSelected(4);                           // a binding re-runs only when key 4 changes
         #endregion
     }

@@ -54,6 +54,9 @@ internal sealed class FocusManager : IFreeWatcher
     /// <summary>Gets or sets whether the last input was a key rather than the pointer, so focus moved now shows.</summary>
     internal bool FromKeyboard { get; set; }
 
+    /// <summary>Gets whether focus is being given to what is around the node that had it and went, which nobody asked for.</summary>
+    internal bool IsMovingOut { get; private set; }
+
     /// <summary>
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
     /// visible when it came from the keyboard, or lands on a text field. What is going, and hears now that it lost focus,
@@ -475,7 +478,10 @@ internal sealed class FocusManager : IFreeWatcher
         if (next.IsAlive && _focused == default && _store.CanFocus(next.Id))
         {
             place = _place;
-            Set(next);
+            IsMovingOut = true;
+            try { Set(next); }
+            finally { IsMovingOut = false; }
+
             if (_focused == next)
             {
                 _place = place;

@@ -41,24 +41,17 @@ static class Program
         int result;
         using (var store = IssueStore.Open(data, issues, seed))
         {
-            using var window = new PlatformWindow("Tracker", 1320, 860, text);
-            TrackerApp? app = null;
-            app = new TrackerApp(window, store,
-                close: () =>
-                {
-                    window.Close();
-                    Platform.Quit();
-                },
-                openWindow: (a, id) => new IssueWindow(a, id, text, window));
-            window.Input += e => app.Window.Dispatch(e);
-            window.Frame += () => app.Window.Draw();
+            using var app = new TrackerApp(
+                root => SignalWindow.Open(new WindowOptions { Title = "Tracker", Size = new Size(1320, 860) }, _ => root(), text), store,
+                close: Platform.Quit,
+                openWindow: static (a, id) => new IssueWindow(a, id));
+            var window = app.Window.PlatformWindow!;
             window.CloseRequested += app.RequestClose;
             Platform.QuitRequested += app.RequestClose;
             var check = smoke ? new Checks(app, window) : null;
             check?.Start();
-            window.Run();
+            Platform.Run();
             result = check?.Result ?? 0;
-            app.Dispose();
         }
 
         if (smoke && Arg("--data") is null)
@@ -73,28 +66,17 @@ static class Program
 /// <summary>An issue open in a platform window of its own.</summary>
 sealed class IssueWindow : IIssueWindow
 {
-    readonly PlatformWindow _platform;
-    readonly SignalWindow _window;
-
-    public IssueWindow(TrackerApp app, int id, TextSystem text, PlatformWindow main)
+    public IssueWindow(TrackerApp app, int id)
     {
         var issue = app.Store.Peek(id)!;
-        _platform = new PlatformWindow(issue.Key + " — " + issue.Title, 560, 760, text, main.Gpu);
-        _window = SignalWindow.Mount(_platform, () => IssueEditor.Window(app, id));
-        _window.Keymap = TrackerApp.Keys(new Keymap());
-        _platform.Input += e => _window.Dispatch(e);
-        _platform.Frame += () => _window.Draw();
-        _platform.Closed += () =>
-        {
-            _window.Dispose();
-            app.WindowClosed(id);
-            Platform.Post(_platform.Dispose);
-        };
+        Window = SignalWindow.Open(new WindowOptions { Title = issue.Key + " — " + issue.Title, Size = new Size(560, 760) }, _ => IssueEditor.Window(app, id));
+        Window.Keymap = TrackerApp.Keys(new Keymap());
+        Window.PlatformWindow!.Closed += () => app.WindowClosed(id);
     }
 
-    public SignalWindow Window => _window;
+    public SignalWindow Window { get; }
 
-    public void Focus() => _platform.Activate();
+    public void Focus() => Window.PlatformWindow!.Activate();
 
-    public void Close() => _platform.Close();
+    public void Close() => Window.PlatformWindow!.Close();
 }

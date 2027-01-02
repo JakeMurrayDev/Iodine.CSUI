@@ -30,6 +30,11 @@ internal sealed partial class UiStore
 
     void FreeRich(int number)
     {
+        if (number < 0)
+        {
+            return;
+        }
+
         _richTexts[number - 1] = null;
         _freeRich.Push(number - 1);
         if (_freeRich.Count == _richTop)
@@ -59,7 +64,12 @@ internal sealed partial class UiStore
         if (length > 0)
         {
             Arena.Chars.Hold();
-            try { own = NewText(Arena.Chars.AsSpan(Runs[r].Offset, length)); }
+            try
+            {
+                var chars = Arena.Chars.AsSpan(Runs[r].Offset, length);
+                own = NewText(chars);
+                SetTextOf(own.Id, chars, ColorsOf(in Runs[r]));
+            }
             finally { Arena.Chars.Release(); }
         }
 
@@ -141,19 +151,20 @@ internal sealed partial class UiStore
         var natural = _contents[id].Natural;
         float aroundX = st.Padding.Horizontal + st.BorderWidths.Horizontal, aroundY = st.Padding.Vertical + st.BorderWidths.Vertical;
         float shape = !float.IsNaN(st.AspectRatio) && st.AspectRatio > 0 ? st.AspectRatio : natural.Height > 0 ? natural.Width / natural.Height : float.NaN;
-        float w = st.Width.Resolve(Tree, float.NaN), h = st.Height.Resolve(Tree, float.NaN);
+        Tree.MeasureCharacter(id);
+        float w = st.Width.Resolve(Tree, id, float.NaN), h = st.Height.Resolve(Tree, id, float.NaN);
         if (float.IsNaN(w))
         {
             w = float.IsNaN(h) || float.IsNaN(shape) ? natural.Width + aroundX : (h - aroundY) * shape + aroundX;
         }
 
-        w = Within(w, st.MinWidth.Resolve(Tree, float.NaN), st.MaxWidth.Resolve(Tree, float.NaN));
+        w = Within(w, st.MinWidth.Resolve(Tree, id, float.NaN), st.MaxWidth.Resolve(Tree, id, float.NaN));
         if (float.IsNaN(h))
         {
             h = float.IsNaN(shape) ? natural.Height + aroundY : (w - aroundX) / shape + aroundY;
         }
 
-        h = Within(h, st.MinHeight.Resolve(Tree, float.NaN), st.MaxHeight.Resolve(Tree, float.NaN));
+        h = Within(h, st.MinHeight.Resolve(Tree, id, float.NaN), st.MaxHeight.Resolve(Tree, id, float.NaN));
         return new Size(MathF.Max(0, w + st.Margin.Horizontal), MathF.Max(0, h + st.Margin.Vertical));
 
         static float Within(float size, float min, float max)
@@ -205,7 +216,7 @@ internal sealed partial class UiStore
     ref TextRun Fresh(int id)
     {
         ref var run = ref Runs[Tree.Payload(id)];
-        if (run.Rich != 0 && _richTexts[run.Rich - 1] is InlineText { Stale: true } inline)
+        if (run.Rich > 0 && _richTexts[run.Rich - 1] is InlineText { Stale: true } inline)
         {
             Gather(id, ref run, inline);
         }
@@ -236,7 +247,7 @@ internal sealed partial class UiStore
             if (!now.SequenceEqual(Arena.Chars.AsSpan(run.Offset, run.Length)))
             {
                 var (from, oldEnd, newEnd) = inline.Resized == 1 ? inline.ResizedPart : (0, int.MaxValue, int.MaxValue);
-                StoreText(id, ref run, now, Math.Min(oldEnd, newEnd), Math.Min(now.Length, run.Length) - from);
+                StoreText(id, ref run, now, default, Math.Min(oldEnd, newEnd), Math.Min(now.Length, run.Length) - from);
             }
         }
         finally { _scratchLength = start; }
@@ -261,7 +272,7 @@ internal sealed partial class UiStore
 
                 ref readonly var text = ref Runs[Tree.Payload(c)];
                 int part = inline.Add(c, Tree.Generation(c), index, _scratchLength - start);
-                if (text.Rich != 0)
+                if (text.Rich > 0)
                 {
                     GatherIn(c, part);
                 }
@@ -270,7 +281,7 @@ internal sealed partial class UiStore
                     ScratchAppend(Arena.Chars.AsSpan(text.Offset, text.Length));
                 }
 
-                inline.Close(part, _scratchLength - start, text.Rich == 0);
+                inline.Close(part, _scratchLength - start, text.Rich <= 0);
             }
         }
     }

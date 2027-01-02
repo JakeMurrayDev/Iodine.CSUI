@@ -17,6 +17,8 @@ public class MacMirrorTests
     /// <summary>A control, or several, with what is done to it before it is looked at.</summary>
     sealed record Case(string Covers, Func<Node> Build, Action<TestWindow>? Then = null);
 
+    sealed record NewCard;
+
     static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
 
     static SelectionModel<string> Chosen(string key)
@@ -65,6 +67,8 @@ public class MacMirrorTests
             var icon = SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
             return Div().W(400).Child(Mac.Toolbar(bar, Text("Notes"), Div().Flex1(), Mac.ToolbarButton(bar, icon, "Add", static () => { }), Mac.ToolbarButton(bar, icon, "Delete", static () => { }, static () => true)));
         }),
+        new(nameof(Mac.TitleBar), static () => Div().W(400).FlexCol().Children(
+            Mac.TitleBar(null, Text("Notes")), Mac.Lit(Mac.Lights(static () => { }, static () => { }, static () => { }), [Text("Notes")]))),
         new(nameof(Mac.Sidebar), static () =>
         {
             string[] folders = ["Inbox", "Folders"], inside = ["Work", "Home"], deeper = ["Taxes"];
@@ -100,6 +104,21 @@ public class MacMirrorTests
             var menu = new ContextMenu<string>(Titles("New card", "Paste"));
             return Mac.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), menu, () => [Mac.MenuItem(menu, "New card"), Mac.MenuItem(menu, "Paste")]);
         }, static w => w.Click(w.Get(Role.Group, "Board"), MouseButton.Right)),
+        new(nameof(Mac.MenuActionItem), static () =>
+        {
+            var menu = new ContextMenu<string>(Titles("New card", "Paste"));
+            return Mac.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group).OnAction<NewCard>(static _ => { }), menu,
+                () => [Mac.MenuActionItem(menu, "New card", new NewCard()), Mac.MenuItem(menu, "Paste")]);
+        }, static w =>
+        {
+            w.Window.Keymap = new Keymap().Bind("secondary-n", new NewCard());
+            w.Click(w.Get(Role.Group, "Board"), MouseButton.Right);
+        }),
+        new(nameof(Mac.ContextMenu), static () => Mac.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), new NativeMenu("",
+            NativeMenuItem.Run("New card", static () => { }).Shortcut("secondary-n"), NativeMenuItem.Separator(),
+            NativeMenuItem.Run("Pinned", static () => { }).Checked(static () => true),
+            NativeMenuItem.Of("Move to", static () => new NativeMenu("", NativeMenuItem.Run("Top", static () => { }))))),
+            static w => w.Click(w.Get(Role.Group, "Board"), MouseButton.Right)),
         new(nameof(Mac.Tooltip), static () => Mac.Tooltip(Mac.Button("Help"), "What it does"), static w => w.Hover(w.Get(Role.Button, "Help")).Advance(TimeSpan.FromSeconds(2))),
         new(nameof(Mac.Popover), static () => Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"), open: Signal(true))),
         new(nameof(Mac.Popover), static () => Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"), Side.InlineEnd, open: Signal(true))),

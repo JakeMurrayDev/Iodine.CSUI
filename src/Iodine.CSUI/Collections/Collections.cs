@@ -47,7 +47,7 @@ public interface IKeyedCollection<TKey>
 /// <remarks>A new list of items is indexed once, when something next reads it.</remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
-public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
+public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>, ICountsChanges
     where TKey : notnull
 {
     readonly Func<IReadOnlyList<T>> _items;
@@ -130,6 +130,8 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
     /// <returns>The selected items, which follow the selection and the items. Keep it rather than asking again.</returns>
     public SelectedItems<T, TKey> Selected(SelectionModel<TKey> selection) => new(this, selection);
 
+    int ICountsChanges.Changes => _version.Peek();
+
     int Index()
     {
         var items = _items() ?? [];
@@ -157,7 +159,7 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
 /// <see cref="VirtualList{T}"/> to show.</para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
-public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnlyList<TKey>
+public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnlyList<TKey>, ICountsChanges
     where TKey : notnull
 {
     readonly Func<string?> _query;
@@ -302,6 +304,8 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    int ICountsChanges.Changes => _version.Peek();
+
     int Build()
     {
         var raw = _query() ?? "";
@@ -377,6 +381,9 @@ public sealed class KeySet<TKey> : IKeyedSource
     readonly Signal<int> _version = new(0);
     ImmutableArray<TKey> _snapshot = ImmutableArray<TKey>.Empty;
     int _snapshotVersion;
+
+    /// <summary>A number that is another one after each change, read without following it.</summary>
+    internal int Version => _version.Peek();
 
     /// <summary>Initializes a new instance of the <see cref="KeySet{TKey}"/> class.</summary>
     /// <remarks>The set starts empty.</remarks>
@@ -567,6 +574,8 @@ internal interface ITreeRows<TKey>
 {
     int LevelAt(int index);
 
+    int ParentAt(int index);
+
     bool HasChildrenAt(int index);
 
     bool IsExpanded(TKey key);
@@ -583,7 +592,7 @@ internal interface ITreeRows<TKey>
 /// </remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
-public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<TKey>
+public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<TKey>, ICountsChanges
     where TKey : notnull
 {
     readonly Func<IReadOnlyList<T>> _roots;
@@ -695,6 +704,8 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<
         _ = _version.Value;
         return _rows[index];
     }
+
+    int ICountsChanges.Changes => _version.Peek();
 
     int Flatten()
     {

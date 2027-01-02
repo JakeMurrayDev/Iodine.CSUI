@@ -96,6 +96,18 @@ public sealed partial class Table<TKey>
     /// <remarks>In a popup or dialog that Escape closes, the table leaves Escape to it either way.</remarks>
     public bool EscapeClears { get; init; } = true;
 
+    /// <summary>Gets or initializes the context menu of a row, which the system draws: one function for them all.</summary>
+    /// <value>Makes the menu as it opens, given the row's key, or gives <see langword="null"/> for none now; or <see langword="null"/>,
+    /// the default, for no menus.</value>
+    /// <remarks>A secondary press selects the row first, unless it is selected, and the menu key opens the menu of the one that
+    /// has focus, as <see cref="SelectableList{TKey}.RowMenu"/> says.</remarks>
+    public Func<TKey, NativeMenu?>? RowMenu { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether a row that is removed leaves the selection, and another is selected if it was the last, as in a mail or file list after a delete.</summary>
+    /// <value><see langword="true"/> to select the one in its place then; otherwise, <see langword="false"/>, the default, and the
+    /// selection keeps the keys that went. See <see cref="SelectableList{TKey}.SelectOnRemoval"/>.</value>
+    public bool SelectOnRemoval { get; init; }
+
     /// <summary>Gets the behavior the table's rows are made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then. It gives a row focus
     /// (<see cref="SelectableList{TKey}.Focus(TKey, bool)"/>) and reads the rows selected (<see cref="SelectableList{TKey}.Selected"/>).</value>
@@ -105,6 +117,8 @@ public sealed partial class Table<TKey>
         Selected = _selected,
         OnAction = OnAction is null ? null : Act,
         EscapeClears = EscapeClears,
+        RowMenu = RowMenu,
+        SelectOnRemoval = SelectOnRemoval,
         TypeToSelect = false,
     };
 
@@ -226,6 +240,11 @@ public sealed partial class Table<TKey>
     /// <remarks>It counts the rows in the table now and turns only those over, so a row that was filtered out stays selected, or
     /// not, as it was. It is a Tab stop of its own, and is named "Select all" unless the app names it.</remarks>
     public Node SelectAllBox(Node node) => List.SelectAllBox(node);
+
+    /// <summary>Makes a node show only while there are no rows.</summary>
+    /// <param name="node">The node, beside the rows: in the scroll view or over it.</param>
+    /// <returns>The node.</returns>
+    public Node Empty(Node node) => node.PartHidden(() => Rows.Count > 0);
 
     /// <summary>Gives a cell the keyboard's focus, from wherever it is, and brings it into view.</summary>
     /// <param name="key">The row's key.</param>

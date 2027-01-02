@@ -19,7 +19,7 @@
 <snippet name="fluent"/>
 
 <h3>Size</h3>
-<p>Lengths are logical pixels: on a display with twice the pixel density, <code>W(240)</code> covers 480 device pixels. A plain number converts to a pixel length, <code>Length.Fraction</code> takes a fraction of the parent, and <code>Length.Text</code> is a pixel length that grows when the person asks for larger text, for a box that has to fit some words.</p>
+<p>Lengths are logical pixels: on a display with twice the pixel density, <code>W(240)</code> covers 480 device pixels. A plain number converts to a pixel length, <code>Length.Fraction</code> takes a fraction of the parent, and <code>Length.Text</code> is a pixel length that grows when the person asks for larger text, for a box that has to fit some words. <code>Length.Characters(80)</code> is as wide as 80 characters in the box's own font, for a box that has to fit a line of code or a field of so many digits. It follows the font, its size and the person's text size.</p>
 <snippet name="sizes"/>
 
 <h3>Space</h3>

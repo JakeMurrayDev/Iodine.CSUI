@@ -17,6 +17,14 @@
 
 <p>Setting a text to the characters it already has changes nothing: no layout, no repaint.</p>
 
+<h3 id="many-colours">Text in many colours</h3>
+
+<p>Give <code>Append</code> a colour and those characters have it, for code, logs and diffs:</p>
+
+<snippet name="text-colours"/>
+
+<p>It stays one text. It wraps, is cut short, is selected, is copied and is read out as if it had no colours, and a change of colour alone repaints without laying out. For a link, a weight or a size among the words, make the text of <a href="#text-parts">parts</a> instead.</p>
+
 <h3>Styling text</h3>
 
 <p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, letter spacing, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour, alignment and underlines are applied when painting and reshape nothing.</p>
@@ -72,6 +80,22 @@
 <p>Text is not selectable unless asked. A selectable text can be dragged across, double-pressed for a word and triple-pressed for a paragraph, and copied.</p>
 
 <snippet name="selectable"/>
+
+<h3>Selecting across lines</h3>
+
+<p>A selectable text selects within itself. For a log, a chat or a file, where each line is a node, a <code>LineSelection</code> selects across them. Give it how many lines there are and the text of each, make the view they scroll in its <code>Root</code>, and each text its <code>Line</code>:</p>
+
+<snippet name="line-selection"/>
+
+<p>The view takes its keys itself, so bind none of them:</p>
+
+<ul>
+  <li><kbd>⌘</kbd><kbd>A</kbd> and <kbd>⌘</kbd><kbd>C</kbd>, or <kbd>Ctrl</kbd> elsewhere, select every line and copy. The <a href="#edit-commands">edit actions</a> for the same, from a menu, do too.</li>
+  <li><kbd>Shift</kbd> with <kbd>←</kbd> and <kbd>→</kbd> extends the selection by a character, with <kbd>↑</kbd> and <kbd>↓</kbd> by a line, and with <kbd>Home</kbd> and <kbd>End</kbd> to the ends of the line.</li>
+  <li>A drag selects, and scrolls past the view's edges. A double press takes a word and a triple press the line. <kbd>Shift</kbd> with a press extends. A finger scrolls instead.</li>
+</ul>
+
+<p>The selection is a pair of positions, not nodes, so it reaches over the rows a virtual list hasn't made. Extending it costs by the rows on screen, not by the lines selected. Only copying puts the text together. <code>Layout</code> lets the keys scroll the list. Give the view a label: a screen reader hears it as a scroll view of that name.</p>
 
 <h2>Text fields</h2>
 
@@ -201,6 +225,12 @@
 
 <p>A node that is hidden or removed while it has focus is told too, once, so a field that saves as it loses focus saves then as well. Focus goes to the nearest focusable node around it, or to none, unless your code moves it. <kbd>Tab</kbd> goes on from where the node was.</p>
 
+<p>A node that is about to show can take focus already. So the handler that shows a field can give it focus, with no timer in between, and what is typed next goes into it:</p>
+
+<snippet name="focus-about-to-show"/>
+
+<p>The same holds for a node just built and not yet in the window: it takes focus on the frame that brings it in.</p>
+
 <h3>Input from anywhere in the window</h3>
 
 <p>A popup has to hear presses outside itself, and <kbd>Esc</kbd> wherever focus is. <code>OnWindowPointer</code> hears every press, move and release in the window, and the pointer leaving it, after the nodes under the pointer have had them, with the innermost node hit as <code>Target</code>. <code>OnWindowKeyDown</code> hears the keys nothing on the way up from focus took, until one of these handlers returns <code>true</code>. <code>OnWindowFocus</code> hears each move of focus. Each runs while its node is alive, the newest first, so the innermost of nested popups hears <kbd>Esc</kbd> first.</p>
@@ -221,7 +251,7 @@
 <snippet name="keymap"/>
 <snippet name="on-action"/>
 
-<p>Give <code>OnAction</code> a second function to handle an action only some of the time. While it returns <code>false</code> the action goes on to the next handler outward, and a menu's item for it is off.</p>
+<p>Give <code>OnAction</code> a second function to handle an action only some of the time. While it returns <code>false</code> the action goes on to the next handler outward, and a menu's item for it is off (<a href="shell.html#a-command-that-cant-always-run">an example</a>).</p>
 
 <ul>
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS and iOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
@@ -279,13 +309,15 @@
 
 <snippet name="keymap-file"/>
 
-<pre><code class="language-jsonc">[
+<codeblock lang="text">
+[
   { "bindings": { "secondary-s": "file::Save" } },
   {
     "context": "Editor &amp;&amp; mode == normal",
     "bindings": { "ctrl-g": ["editor::GoToLine", 1], "secondary-s": null },   // null: no binding here
   }
-]</code></pre>
+]
+</codeblock>
 
 <ul>
   <li><strong>Actions</strong> take nothing, a string, a number, or true or false; the file gives the argument as <code>["name", argument]</code>.</li>

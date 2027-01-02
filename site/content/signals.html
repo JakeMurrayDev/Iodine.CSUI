@@ -18,7 +18,21 @@
 
 <snippet name="signal-mutate"/>
 
+<p><code>Mutate</code> takes a function, and one that captures something is an object made at each call. Code that changes a value many times a second, such as a sound meter, can make the change itself and then call <code>Notify</code>. That tells every reader and allocates nothing.</p>
+
+<snippet name="signal-in-place"/>
+
 <p>A <code>Signal&lt;T&gt;</code> is a small object that can live anywhere: in a view, or in the app's data model, as the label of a row does on the <a href="index.html">overview</a>. It joins the dependency graph while something reads it and leaves when the last reader goes, so a signal in a long-lived model costs nothing while no interface shows it.</p>
+
+<h3 id="through-a-property">Reading through a property</h3>
+
+<p>What counts is that a signal is read while the function runs, not where the read is written. A model can offer plain properties and methods that read its signals. Whatever reads such a property follows the signal.</p>
+
+<snippet name="signal-property"/>
+
+<p>So a model needs no event to say that it changed, and a view needs no line that reads a signal only to depend on it. The property works its value out each time it is read. Keep a value that several bindings read, or one that is costly, in a <a href="#memos">memo</a>.</p>
+
+<p>A property that returns a field its class sets elsewhere reads no signal, so nothing follows it. Put the value in a signal, or work it out from one.</p>
 
 <h2>Effects</h2>
 
@@ -30,13 +44,21 @@
 
 <snippet name="effect-dynamic"/>
 
+<h3 id="watch">Following one thing</h3>
+
+<p>An effect follows all it reads, also what the methods it calls read. Where something should happen because one signal changed, and for no other reason, use <code>Watch</code>. It calls the action with the value now and at every change, and follows nothing the action reads:</p>
+
+<snippet name="watch"/>
+
+<p>Give it a function to follow more than one signal: <code>Watch(() => (page.Value, filter.Value), Load)</code>. A timer, a task or an effect made in the action goes before the action runs again, as in an effect.</p>
+
 <h3>Bindings are effects</h3>
 
 <p>Most effects in an app are bindings, and the framework writes them for you. <code>Text(() => …)</code>, <code>.Bg(() => …)</code> and <code>.Hidden(() => …)</code> each make an effect that works out a value and sets it on one node. <code>Bind</code> does the same for any property:</p>
 
 <snippet name="bind"/>
 
-<p>The first function works the value out and is tracked. The second applies it and is not. The node travels with the binding, so the second function can be <code>static</code> and capture nothing.</p>
+<p>The first function works the value out and is tracked. The second applies it, to the node it is given. The node travels with the binding, so the second function can be <code>static</code> and capture nothing. Keep it to what it is given: a signal it reads is followed too.</p>
 
 <h2>A value, or a function</h2>
 
@@ -100,7 +122,7 @@
 
 <snippet name="untrack"/>
 
-<p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly. An effect made in one belongs to nothing that goes away, so keep what <code>Effect</code> returns and dispose of it when it is done; until then it runs, and what it uses stays in memory.</p>
+<p>Event handlers do not track at all: they are not effects. Read <code>Value</code> in one as you like. <code>Peek()</code> in a handler only says so plainly, and <code>Untrack</code> there changes nothing. An effect made in one belongs to nothing that goes away, so keep what <code>Effect</code> returns and dispose of it when it is done; until then it runs, and what it uses stays in memory.</p>
 
 <h2>Selectors</h2>
 

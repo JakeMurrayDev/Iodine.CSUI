@@ -28,6 +28,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class Splitter
 {
     readonly Signal<float> _size;
+    readonly Signal<int> _panes = new(0);
     readonly Signal<bool> _dragging = Signal(false);
     readonly TextDirection _direction = ReadingDirection.Value;
     readonly float _first;
@@ -121,6 +122,7 @@ public sealed class Splitter
     public Node Pane(Node node)
     {
         _pane = node;
+        _panes.Value++;
         return Across
             ? node.W(() => Length.Px(Value)).FlexShrink(1).MinW(Min)
             : node.H(() => Length.Px(Value)).FlexShrink(1).MinH(Min);
@@ -132,6 +134,7 @@ public sealed class Splitter
     public Node Rest(Node node)
     {
         _rest = node;
+        _panes.Value++;
         return Across ? node.Flex1().MinW(MinRest) : node.Flex1().MinH(MinRest);
     }
 
@@ -147,7 +150,7 @@ public sealed class Splitter
         _handle = node;
         node.FlexNone().OverSiblings().HitOutset(Across ? Grip : 0, Across ? 0 : Grip).Focusable()
             .Role(Role.Separator).AccessOrientation(Across ? Orientation.Vertical : Orientation.Horizontal)
-            .Range(Told).Controls(() => _pane)
+            .Range(Told).Controls(() => _panes.Value > 0 ? _pane : default)
             .OnAccessAction(AccessAction.Increment, _ => Move(From() + Step, ChangeReason.IncrementPress))
             .OnAccessAction(AccessAction.Decrement, _ => Move(From() - Step, ChangeReason.DecrementPress))
             .OnAccessAction(AccessAction.SetValue, text =>
@@ -278,6 +281,7 @@ public sealed class Splitter
     AccessRange Told()
     {
         float asked = Value;
+        _ = _panes.Value;
         if (!_pane.IsAlive || !_rest.IsAlive)
         {
             return new AccessRange(asked, Min, Math.Max(asked, float.IsFinite(Max) ? Max : asked));

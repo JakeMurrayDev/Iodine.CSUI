@@ -49,6 +49,9 @@ public static class RowParts
 internal interface IRowHolder
 {
     bool IsRow(Node node);
+
+    /// <summary>The item whose row a node is in, or null for none, in <paramref name="spare"/> if that can hold it.</summary>
+    ItemInList? ItemAround(Node node, ItemInList? spare);
 }
 
 internal sealed partial class UiStore
@@ -59,6 +62,9 @@ internal sealed partial class UiStore
     internal void HoldRows(Node root, IRowHolder holder) => (_rowHolders ??= new())[root] = holder;
 
     internal void DropRows(Node root) => _rowHolders!.Remove(root);
+
+    /// <summary>The lists shown, by their containers. There is one at least, as a list asks it.</summary>
+    internal Dictionary<Node, IRowHolder>.ValueCollection RowHolders => _rowHolders!.Values;
 
     /// <summary>What a node says it is to the row it is in, or a popup's place in the tree, or a control if it takes focus or hears clicks and is no cell.</summary>
     internal RowPart RowPartOf(int id)
@@ -97,5 +103,24 @@ internal sealed partial class UiStore
         }
 
         return false;
+    }
+
+    /// <summary>The item of the innermost list that a node is in a row of, or null for none.</summary>
+    internal ItemInList? ItemAround(Node node, ItemInList? spare)
+    {
+        if (_rowHolders is not { Count: > 0 } holders)
+        {
+            return null;
+        }
+
+        for (var n = node.Parent; n.IsAlive; n = n.Parent)
+        {
+            if (holders.TryGetValue(n, out var holder) && holder.ItemAround(node, spare) is { } item)
+            {
+                return item;
+            }
+        }
+
+        return null;
     }
 }

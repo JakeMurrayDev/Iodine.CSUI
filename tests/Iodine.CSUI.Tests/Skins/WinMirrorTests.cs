@@ -17,6 +17,8 @@ public class WinMirrorTests
     /// <summary>A control, or several, with what is done to it before it is looked at.</summary>
     sealed record Case(string Covers, Func<Node> Build, Action<TestWindow>? Then = null);
 
+    sealed record NewCard;
+
     static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
 
     static SelectionModel<string> Chosen(string key)
@@ -113,6 +115,21 @@ public class WinMirrorTests
             var menu = new ContextMenu<string>(Titles("New card", "Paste"));
             return Win.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), menu, () => [Win.MenuFlyoutItem(menu, "New card"), Win.MenuFlyoutItem(menu, "Paste")]);
         }, static w => w.Click(w.Get(Role.Group, "Board"), MouseButton.Right)),
+        new(nameof(Win.ActionMenuFlyoutItem), static () =>
+        {
+            var menu = new ContextMenu<string>(Titles("New card", "Paste"));
+            return Win.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group).OnAction<NewCard>(static _ => { }), menu,
+                () => [Win.ActionMenuFlyoutItem(menu, "New card", new NewCard()), Win.MenuFlyoutItem(menu, "Paste")]);
+        }, static w =>
+        {
+            w.Window.Keymap = new Keymap().Bind("secondary-n", new NewCard());
+            w.Click(w.Get(Role.Group, "Board"), MouseButton.Right);
+        }),
+        new(nameof(Win.ContextMenu), static () => Win.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), new NativeMenu("",
+            NativeMenuItem.Run("New card", static () => { }).Shortcut("secondary-n"), NativeMenuItem.Separator(),
+            NativeMenuItem.Run("Pinned", static () => { }).Checked(static () => true),
+            NativeMenuItem.Of("Move to", static () => new NativeMenu("", NativeMenuItem.Run("Top", static () => { }))))),
+            static w => w.Click(w.Get(Role.Group, "Board"), MouseButton.Right)),
         new(nameof(Win.ToolTip), static () => Win.ToolTip(Win.Button("Help"), "What it does"), static w => w.Hover(w.Get(Role.Button, "Help")).Advance(TimeSpan.FromSeconds(2))),
         new(nameof(Win.Flyout), static () => Win.Flyout(Win.Button("Sound"), static () => Text("Flyout content"), Side.InlineEnd, Signal(true))),
         new(nameof(Win.ContentDialog), static () => Win.ContentDialog(Signal(true), "Replace it?", "A file of that name exists.",

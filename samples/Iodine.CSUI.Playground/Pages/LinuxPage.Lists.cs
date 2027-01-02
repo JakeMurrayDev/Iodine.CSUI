@@ -62,7 +62,8 @@ static partial class LinuxPage
         var picked = new SelectionModel<int>(SelectionMode.Multiple);
         return Kit.Section("Toggle groups, view switchers, lists and column views",
             "A toggle group is a radio group: one Tab stop, the arrows choosing. A view switcher shows a page for each of its " +
-            "toggles. Press Title or Time to sort the column view.",
+            "toggles. Press Title or Time to sort the column view. The last list fills its pane: a double click or Enter takes a " +
+            "song out, and the list says so once none are left.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Adw.ToggleGroup(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month"), (Span.Year, "Year")], "Span"),
                 Adw.ViewSwitcher(pane, [
@@ -75,6 +76,18 @@ static partial class LinuxPage
                     Adw.ColumnView(rows, [
                         new AdwColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 100, "title", Fills: true),
                         new AdwColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 70, "time"),
-                    ], picked, sort, "Songs by time").W(280).H(212)))));
+                    ], picked, sort, "Songs by time").W(280).H(212)),
+                Div().FlexRow().W(440).H(200).Border(1).BorderColor(static t => t.Border).Children(
+                    Div().W(140).P(12).BorderR(1).BorderColor(static t => t.Border).Child(Text("Up next")),
+                    Queue()))));
+    }
+
+    static Node Queue()
+    {
+        var queue = Signal<IReadOnlyList<Song>>(Songs);
+        var songs = new ListCollection<Song, int>(() => queue.Value, static x => x.Id, static x => x.Title);
+        var list = new ListBox<int>(songs) { SelectOnRemoval = true, OnAction = id => queue.Value = [.. queue.Peek().Where(x => x.Id != id)] };
+        return Adw.ListView(list, songs, static x => Text(x.Title).Flex1().MinW(0).Truncate(),
+            new AdwListOptions { Label = "Up next", Fills = true, Empty = static () => Text("Nothing is up next") });
     }
 }

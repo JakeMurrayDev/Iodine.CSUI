@@ -47,7 +47,7 @@ sealed class Checks : IDisposable
         Until("the repository's window takes its place", () => _app.Windows is [{ Workspace: not null }]);
         Until("the history is listed", () => Of(First) is { History: { Read: > 400, Reading.Value: false } }, () => commits = Of(First)!.History.Read);
         Until("the newest commit's diff shows", () => Of(First)!.History.Diff is { Read: > 1000, Reading.Value: false }, () => Press(PageOf(First), Key.D1, command));
-        Until("the changes show", () => Of(First) is { Page.Value: Page.Changes, Changes: { Known.Value: true, Diff.Read: > 0 } }, () => File.WriteAllText(Path.Combine(First, "Smoke.cs"), "class Smoke;\n"));
+        Until("the changes show", () => Of(First) is { Page: Page.Changes, Changes: { Known.Value: true, Diff.Read: > 0 } }, () => File.WriteAllText(Path.Combine(First, "Smoke.cs"), "class Smoke;\n"));
         Until("a file made by another program shows by itself", () => Of(First)!.Changes.Unstaged.Files.Any(static f => f.Path == "Smoke.cs"), () => Of(First)!.Changes.StageAll());
         Until("everything is staged", () => Of(First)!.Changes is { Unstaged.Files.Count: 0, Staged.Files.Count: > 3 }, () =>
         {

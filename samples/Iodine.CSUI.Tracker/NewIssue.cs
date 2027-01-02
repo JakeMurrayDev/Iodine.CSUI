@@ -96,12 +96,9 @@ public sealed partial class TrackerApp
         var details = new ChangeDetails(ChangeReason.None);
         Selection.Replace(issue.Id, ref details);
         _status.Value = $"Made {issue.Key}";
-        After(TimeSpan.Zero, () =>
+        if (View.Peek() == TrackerView.Inbox)
         {
-            if (View.Peek() == TrackerView.Inbox && _list is not null)
-            {
-                _list.SetCurrent(issue.Id);
-            }
-        });
+            _list?.SetCurrent(issue.Id);
+        }
     }
 }

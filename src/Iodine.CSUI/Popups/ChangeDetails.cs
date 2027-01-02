@@ -4,9 +4,15 @@ namespace Iodine.CSUI;
 /// <summary>Specifies what caused a change a primitive asks to make.</summary>
 public enum ChangeReason : byte
 {
-    /// <summary>Specifies no interaction of its own: a control's value changed by its press (check box, switch, toggle, radio, tab), or the app or the platform changed it.</summary>
+    /// <summary>
+    /// Specifies that the control made the change and has nothing closer to say of why: a check box, switch, toggle, radio or
+    /// tab was pressed, by a person, by assistive technology, or by its method that presses it from code; or a popup gave way to
+    /// another of its group.
+    /// </summary>
+    /// <remarks>It never stands for the app's own change, which is <see cref="ImperativeAction"/>.</remarks>
     None,
-    /// <summary>Specifies that the app asked through the primitive's methods (open, close).</summary>
+    /// <summary>Specifies that the app made the change: it opened or closed a popup or a menu, or set, replaced or cleared a selection.</summary>
+    /// <remarks>A handler that is to hear a person's changes alone leaves this one out.</remarks>
     ImperativeAction,
     /// <summary>Specifies that a trigger was pressed: a popup's trigger, a disclosure's, a context menu's press.</summary>
     TriggerPress,
@@ -75,8 +81,8 @@ public enum ChangeReason : byte
     /// <summary>Specifies a first choice made for the app, as nothing was chosen (tabs).</summary>
     Initial,
     /// <summary>
-    /// Specifies that what was chosen is gone, so another was (tabs), or that the node a popup was shown on by code is
-    /// gone, so it closed.
+    /// Specifies that what was chosen is gone, so another was (tabs, and a list with
+    /// <see cref="SelectableList{TKey}.SelectOnRemoval"/>), or that the node a popup was shown on by code is gone, so it closed.
     /// </summary>
     Missing,
     /// <summary>Specifies that what the popup is placed against went out of sight, scrolled away, hidden or removed.</summary>

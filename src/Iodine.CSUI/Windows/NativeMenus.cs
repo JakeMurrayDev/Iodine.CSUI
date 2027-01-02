@@ -51,18 +51,41 @@ internal static class NativeMenus
     }
 }
 
+/// <summary>The standard items a menu can do without AppKit: those Windows' menus and the menus an app draws have.</summary>
+internal static class StandardItems
+{
+    public static bool Runs(MenuRole role) => role is MenuRole.Quit or MenuRole.Minimize or MenuRole.Zoom or MenuRole.FullScreen;
+
+    /// <summary>Does what a standard item does for its window. Returns whether there was anything to do it to.</summary>
+    public static bool Run(MenuRole role, PlatformWindow? window)
+    {
+        switch (role)
+        {
+            case MenuRole.Quit: Platform.AskToQuit(); return true;
+            case MenuRole.Minimize: window?.Minimize(); break;
+            case MenuRole.Zoom: window?.ToggleMaximized(); break;
+            case MenuRole.FullScreen: window?.ToggleFullScreen(); break;
+            default: return false;
+        }
+
+        return window is not null;
+    }
+}
+
 /// <summary>
 /// The macOS menu bar: an NSMenu built from the model, whose items call one target object of a class of our own.
 /// Its <c>validateMenuItem:</c> reads each item's state as the menu opens; its action dispatches the item's action in
 /// the window whose bar it is. A key equivalent that fires is delivered as the key press it is, so the keymap decides
-/// what it does, once.
+/// what it does, once. The same object is the delegate of each submenu made as it opens. AppKit asks it about each of them
+/// when a key is pressed. It says that none has a key equivalent, as AppKit may otherwise have a menu made to look for one.
+/// AppKit then still looks at the items it has, from when it was last open, so the keys of a menu that has closed are taken from it there.
 /// </summary>
 internal static unsafe class MacMenus
 {
     static IntPtr s_target;
     static IntPtr s_main;
     static SignalWindow? s_window;
-    static readonly List<NativeMenuItem> s_items = new();
+    static readonly MenuNumbers s_items = new();
     static readonly List<Keystroke?> s_equivalents = new();
 
     const nint ShiftMask = 1 << 17, ControlMask = 1 << 18, OptionMask = 1 << 19, CommandMask = 1 << 20;
@@ -100,24 +123,10 @@ internal static unsafe class MacMenus
 
     public static void Show(SignalWindow window, PlatformWindow platform, NativeMenuBar bar)
     {
-        EnsureTarget();
         var pool = ObjC.PoolPush();
         try
         {
-            s_items.Clear();
-            s_equivalents.Clear();
-            IntPtr windowsMenu = 0, servicesMenu = 0;
-            var main = NewMenu("Main");
-            foreach (var menu in bar.Menus)
-            {
-                var sub = Build(menu, window.Keymap, ref windowsMenu, ref servicesMenu);
-                if (sub == 0)
-                {
-                    continue;
-                }
-
-                AddSubmenuItem(main, menu.Title, sub);
-            }
+            var main = Build(window, bar, out var windowsMenu, out var servicesMenu);
             ObjC.Send(App, Sel("setMainMenu:"), main);
             if (windowsMenu != 0)
             {
@@ -131,15 +140,50 @@ internal static unsafe class MacMenus
 
             ObjC.Release(s_main);
             s_main = main;
-            s_window = window;
         }
         finally { ObjC.PoolPop(pool); }
     }
 
+    /// <summary>An NSMenu for a window's whole bar (owned by the caller), whose items act in that window from now on.</summary>
+    internal static IntPtr Build(SignalWindow window, NativeMenuBar bar, out IntPtr windowsMenu, out IntPtr servicesMenu)
+    {
+        EnsureTarget();
+        s_window = window;
+        s_items.Clear();
+        s_equivalents.Clear();
+        windowsMenu = servicesMenu = 0;
+        var main = NewMenu("Main");
+        foreach (var menu in bar.Menus)
+        {
+            var sub = Build(menu, window.Keymap, 0, ref windowsMenu, ref servicesMenu);
+            if (sub != 0)
+            {
+                AddSubmenuItem(main, menu.Title, sub);
+            }
+        }
+
+        return main;
+    }
+
     /// <summary>An NSMenu for <paramref name="menu"/> (owned by the caller), or 0 if nothing in it is for this platform.</summary>
-    static IntPtr Build(NativeMenu menu, Keymap keymap, ref IntPtr windowsMenu, ref IntPtr servicesMenu)
+    static IntPtr Build(NativeMenu menu, Keymap keymap, IntPtr within, ref IntPtr windowsMenu, ref IntPtr servicesMenu)
     {
         var ns = NewMenu(menu.Title);
+        if (!Fill(ns, menu, keymap, within, ref windowsMenu, ref servicesMenu))
+        {
+            ObjC.Release(ns);
+            return 0;
+        }
+
+        return ns;
+    }
+
+    /// <summary>
+    /// Adds a menu's items to an NSMenu, which is, or is in, the one made as it opens <paramref name="within"/>, if that isn't 0. Returns
+    /// whether there were any.
+    /// </summary>
+    static bool Fill(IntPtr ns, NativeMenu menu, Keymap keymap, IntPtr within, ref IntPtr windowsMenu, ref IntPtr servicesMenu)
+    {
         bool any = false, lastSeparator = true;
         foreach (var item in menu.Items)
         {
@@ -163,7 +207,7 @@ internal static unsafe class MacMenus
             lastSeparator = false;
             if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
-                var sub = Build(item.Submenu!, keymap, ref windowsMenu, ref servicesMenu);
+                var sub = item.MakeSubmenu != null ? NewOpening(item, within) : Build(item.Submenu!, keymap, within, ref windowsMenu, ref servicesMenu);
                 if (sub != 0)
                 {
                     AddSubmenuItem(ns, item.Text, sub);
@@ -187,10 +231,18 @@ internal static unsafe class MacMenus
                 AddItem(ns, item, RoleSelector(item.Role), keymap, target: 0, tag: 0);
                 continue;
             }
-            s_items.Add(item);
-            AddItem(ns, item, Sel("iodineInvoke:"), keymap, s_target, s_items.Count);
+            AddItem(ns, item, Sel("iodineInvoke:"), keymap, s_target, s_items.Add(item, within));
         }
-        if (!any) { ObjC.Release(ns); return 0; }
+
+        return any;
+    }
+
+    /// <summary>An empty NSMenu (owned by the caller) that is filled as it opens.</summary>
+    static IntPtr NewOpening(NativeMenuItem item, IntPtr within)
+    {
+        var ns = NewMenu(item.Text);
+        ObjC.Send(ns, Sel("setDelegate:"), s_target);
+        s_items.Keep(ns, within, item);
         return ns;
     }
 
@@ -226,7 +278,12 @@ internal static unsafe class MacMenus
 
         if (tag > 0)
         {
-            s_equivalents.Add(item.KeymapOwnsShortcut ? equivalent : null);
+            while (s_equivalents.Count < tag)
+            {
+                s_equivalents.Add(null);
+            }
+
+            s_equivalents[tag - 1] = item.KeymapOwnsShortcut ? equivalent : null;
         }
 
         var t = ObjC.NewString(item.Text);
@@ -338,8 +395,85 @@ internal static unsafe class MacMenus
         {
             ObjC.AddMethod(c, "iodineInvoke:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Invoke, "v@:@");
             ObjC.AddMethod(c, "validateMenuItem:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte>)&Validate, "c@:@");
+            ObjC.AddMethod(c, "menuNeedsUpdate:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Opens, "v@:@");
+            ObjC.AddMethod(c, "menuWillOpen:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Opened, "v@:@");
+            ObjC.AddMethod(c, "menuDidClose:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Closed, "v@:@");
+            ObjC.AddMethod(c, "menuHasKeyEquivalent:forEvent:target:action:",
+                (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, byte>)&HasKeyEquivalent, "c@:@@^@^:");
         });
         s_target = ObjC.Send(ObjC.Send(cls, Sel("alloc")), Sel("init"));
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Opens(IntPtr self, IntPtr cmd, IntPtr menu)
+    {
+        try
+        {
+            if (s_items.MadeBy(menu) is not { } item)
+            {
+                return;
+            }
+
+            var made = item.SubmenuNow();
+            if (s_items.MadeBy(menu) != item || s_window is not { } window)
+            {
+                return;
+            }
+
+            ObjC.Send(menu, Sel("removeAllItems"));
+            s_items.Empty(menu);
+            if (made != null)
+            {
+                IntPtr windowsMenu = 0, servicesMenu = 0;
+                Fill(menu, made, window.Keymap, menu, ref windowsMenu, ref servicesMenu);
+                s_items.Filled(menu);
+            }
+        }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Opened(IntPtr self, IntPtr cmd, IntPtr menu)
+    {
+        try { s_items.Shows(menu, open: true); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Closed(IntPtr self, IntPtr cmd, IntPtr menu)
+    {
+        try { s_items.Shows(menu, open: false); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte HasKeyEquivalent(IntPtr self, IntPtr cmd, IntPtr menu, IntPtr pressed, IntPtr target, IntPtr action)
+    {
+        try
+        {
+            if (s_items.LosesKeys(menu))
+            {
+                var none = ObjC.NewString("");
+                TakeKeys(menu, none);
+                ObjC.Release(none);
+            }
+        }
+        catch (Exception e) { Platform.Fail(e); }
+        return 0;
+    }
+
+    static void TakeKeys(IntPtr menu, IntPtr none)
+    {
+        nint count = ObjC.GetInt(menu, Sel("numberOfItems"));
+        for (nint i = 0; i < count; i++)
+        {
+            var item = ObjC.SendInt(menu, Sel("itemAtIndex:"), i);
+            ObjC.Send(item, Sel("setKeyEquivalent:"), none);
+            if (ObjC.Send(item, Sel("submenu")) is not 0 and var submenu)
+            {
+                TakeKeys(submenu, none);
+            }
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -348,7 +482,7 @@ internal static unsafe class MacMenus
         try
         {
             int tag = (int)ObjC.GetInt(sender, Sel("tag"));
-            if (tag <= 0 || tag > s_items.Count || s_window is not { } window)
+            if (s_items[tag] is not { } item || s_window is not { } window)
             {
                 return;
             }
@@ -365,7 +499,8 @@ internal static unsafe class MacMenus
                 window.Dispatch(new KeyUpEvent(pressed.Key, pressed.Modifiers));
                 return;
             }
-            s_items[tag - 1].Invoke(window);
+
+            item.Invoke(window);
         }
         catch (Exception e) { Platform.Fail(e); }
     }
@@ -376,12 +511,11 @@ internal static unsafe class MacMenus
         try
         {
             int tag = (int)ObjC.GetInt(menuItem, Sel("tag"));
-            if (tag <= 0 || tag > s_items.Count)
+            if (s_items[tag] is not { } item)
             {
                 return 1;
             }
 
-            var item = s_items[tag - 1];
             var (enabled, on, label) = item.StateIn(s_window);
             ObjC.SendInt(menuItem, Sel("setState:"), on ? 1 : 0);
             if (item.LabelOf != null)
@@ -402,9 +536,9 @@ internal static unsafe class MacMenus
 
 /// <summary>
 /// Windows menu bars: one HMENU per window, from the model. The window's procedure is wrapped so the menu's messages
-/// reach us whether Windows sends or posts them: <c>WM_INITMENUPOPUP</c> as a menu opens (each item's state,
-/// label and shortcut text are read then) and <c>WM_COMMAND</c> when an item is chosen. Shortcuts are shown after a
-/// tab; the keys themselves go through SDL to the keymap as before, so nothing fires twice. SDL also keeps Alt and F10
+/// reach us whether Windows sends or posts them: <c>WM_INITMENUPOPUP</c> as a menu opens (a submenu made as it opens is
+/// made then, and each item's state, label and shortcut text are read) and <c>WM_COMMAND</c> when an item is chosen.
+/// Shortcuts are shown after a tab; the keys themselves go through SDL to the keymap as before, so nothing fires twice. SDL also keeps Alt and F10
 /// from Windows, so the window says when one was pressed alone, and <c>WM_SYSCOMMAND</c> then gives the bar the keyboard,
 /// going straight to Windows since SDL would drop it. It does so only in the active window: as Alt+Tab leaves one, SDL
 /// says Alt came up before it says the keyboard went.
@@ -412,6 +546,7 @@ internal static unsafe class MacMenus
 internal static unsafe partial class WinMenus
 {
     const uint MF_STRING = 0, MF_GRAYED = 1, MF_CHECKED = 8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MF_BYCOMMAND = 0, MF_UNCHECKED = 0, MF_ENABLED = 0;
+    const uint MF_BYPOSITION = 0x400;
     const uint WM_COMMAND = 0x0111, WM_SYSCOMMAND = 0x0112, WM_INITMENUPOPUP = 0x0117, WM_NCDESTROY = 0x0082;
     const nuint SC_KEYMENU = 0xF100;
     const int GWLP_WNDPROC = -4;
@@ -428,6 +563,8 @@ internal static unsafe partial class WinMenus
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetMenu(IntPtr hwnd, IntPtr menu);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DrawMenuBar(IntPtr hwnd);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DestroyMenu(IntPtr menu);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DeleteMenu(IntPtr menu, uint position, uint flags);
+    [LibraryImport("user32.dll")] private static partial int GetMenuItemCount(IntPtr menu);
     [LibraryImport("user32.dll")] private static partial uint EnableMenuItem(IntPtr menu, uint id, uint flags);
     [LibraryImport("user32.dll")] private static partial uint CheckMenuItem(IntPtr menu, uint id, uint flags);
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static partial IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
@@ -443,8 +580,7 @@ internal static unsafe partial class WinMenus
         public readonly PlatformWindow? Platform = platform;
         public IntPtr Menu = hmenu;
         public IntPtr PreviousProc;
-        public readonly List<NativeMenuItem> Items = new();
-        public readonly Dictionary<IntPtr, List<int>> Popups = new();
+        public readonly MenuNumbers Items = new();
     }
 
     static readonly Dictionary<IntPtr, Bar> s_bars = new();
@@ -467,7 +603,6 @@ internal static unsafe partial class WinMenus
             DestroyMenu(bar.Menu);
             bar.Menu = 0;
             bar.Items.Clear();
-            bar.Popups.Clear();
         }
         if (model == null)
         {
@@ -486,7 +621,7 @@ internal static unsafe partial class WinMenus
         bar.Menu = CreateMenu();
         foreach (var menu in model.Menus)
         {
-            var popup = Build(bar, menu, window.Keymap);
+            var popup = Build(bar, menu, 0, window.Keymap);
             if (popup != 0)
             {
                 AppendMenuW(bar.Menu, MF_POPUP | MF_STRING, (nuint)popup, Plain(menu.Title));
@@ -529,10 +664,23 @@ internal static unsafe partial class WinMenus
         return shown;
     }
 
-    static IntPtr Build(Bar bar, NativeMenu menu, Keymap keymap)
+    static IntPtr Build(Bar bar, NativeMenu menu, IntPtr outer, Keymap keymap)
     {
         var popup = CreatePopupMenu();
-        var ids = new List<int>();
+        bar.Items.Keep(popup, outer);
+        if (!Fill(bar, popup, menu, keymap))
+        {
+            bar.Items.Remove(popup);
+            DestroyMenu(popup);
+            return 0;
+        }
+
+        return popup;
+    }
+
+    /// <summary>Adds a menu's items to an HMENU. Returns whether there were any.</summary>
+    static bool Fill(Bar bar, IntPtr popup, NativeMenu menu, Keymap keymap)
+    {
         bool any = false;
         foreach (var item in Shown(menu))
         {
@@ -545,7 +693,7 @@ internal static unsafe partial class WinMenus
             any = true;
             if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
-                var sub = Build(bar, item.Submenu!, keymap);
+                var sub = item.MakeSubmenu != null ? NewOpening(bar, item, popup) : Build(bar, item.Submenu!, popup, keymap);
                 if (sub != 0)
                 {
                     AppendMenuW(popup, MF_POPUP | MF_STRING, (nuint)sub, Plain(item.Text));
@@ -553,14 +701,44 @@ internal static unsafe partial class WinMenus
 
                 continue;
             }
-            bar.Items.Add(item);
-            int id = FirstId + bar.Items.Count - 1;
-            ids.Add(id);
-            AppendMenuW(popup, MF_STRING, (nuint)id, item.LabelWithShortcut(Plain(item.Text), keymap));
+
+            AppendMenuW(popup, MF_STRING, (nuint)IdOf(bar.Items.Add(item, popup)), item.LabelWithShortcut(Plain(item.Text), keymap));
         }
-        if (!any) { DestroyMenu(popup); return 0; }
-        bar.Popups[popup] = ids;
+
+        return any;
+    }
+
+    static int IdOf(int number) => FirstId + number - 1;
+
+    /// <summary>A popup menu that is filled as it opens. While it has nothing else it has an empty item, as Windows need not open one that has none.</summary>
+    static IntPtr NewOpening(Bar bar, NativeMenuItem item, IntPtr outer)
+    {
+        var popup = CreatePopupMenu();
+        HoldOpen(popup);
+        bar.Items.Keep(popup, outer, item);
         return popup;
+    }
+
+    static void HoldOpen(IntPtr popup) => AppendMenuW(popup, MF_STRING | MF_GRAYED, 0, "");
+
+    /// <summary>Makes the submenu that is opening: what it held goes, with the menus inside it.</summary>
+    static void Remake(Bar bar, IntPtr popup, NativeMenuItem item)
+    {
+        var made = item.SubmenuNow();
+        if (bar.Items.MadeBy(popup) != item)
+        {
+            return;
+        }
+
+        while (GetMenuItemCount(popup) > 0 && DeleteMenu(popup, 0, MF_BYPOSITION))
+        {
+        }
+
+        bar.Items.Empty(popup);
+        if (made == null || !Fill(bar, popup, made, bar.Window.Keymap))
+        {
+            HoldOpen(popup);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -577,29 +755,38 @@ internal static unsafe partial class WinMenus
             previous = bar.PreviousProc;
             switch (msg)
             {
-                case WM_INITMENUPOPUP when bar.Popups.TryGetValue((IntPtr)wParam, out var ids):
-                    foreach (int id in ids)
+                case WM_INITMENUPOPUP:
+                    var popup = (IntPtr)wParam;
+                    if (bar.Items.MadeBy(popup) is { } opens)
                     {
-                        var item = bar.Items[id - FirstId];
+                        Remake(bar, popup, opens);
+                    }
+
+                    foreach (int number in bar.Items.In(popup))
+                    {
+                        if (bar.Items[number] is not { } item)
+                        {
+                            continue;
+                        }
+
+                        uint id = (uint)IdOf(number);
                         var (enabled, on, label) = item.StateIn(bar.Window);
-                        ModifyMenuW((IntPtr)wParam, (uint)id, MF_BYCOMMAND | MF_STRING, (nuint)id, item.LabelWithShortcut(Plain(label), bar.Window.Keymap));
-                        EnableMenuItem((IntPtr)wParam, (uint)id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
-                        CheckMenuItem((IntPtr)wParam, (uint)id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+                        ModifyMenuW(popup, id, MF_BYCOMMAND | MF_STRING, id, item.LabelWithShortcut(Plain(label), bar.Window.Keymap));
+                        EnableMenuItem(popup, id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
+                        CheckMenuItem(popup, id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
                     }
                     break;
                 case WM_SYSCOMMAND when (wParam & 0xFFF0) == SC_KEYMENU && lParam == 0 && bar.Menu != 0 && GetActiveWindow() == hwnd:
                     return DefWindowProc(hwnd, msg, wParam, lParam);
                 case WM_COMMAND when (wParam >> 16) == 0 && lParam == 0:
-                    int index = (int)(wParam & 0xFFFF) - FirstId;
-                    if (index < 0 || index >= bar.Items.Count)
+                    if (bar.Items[(int)(wParam & 0xFFFF) - FirstId + 1] is not { } chosen)
                     {
                         break;
                     }
 
-                    var chosen = bar.Items[index];
                     if (chosen.Kind == NativeMenuItem.ItemKind.Role)
                     {
-                        DoRole(bar, chosen.Role);
+                        StandardItems.Run(chosen.Role, bar.Platform);
                     }
                     else
                     {
@@ -615,16 +802,5 @@ internal static unsafe partial class WinMenus
         }
         catch (Exception e) { Platform.Fail(e); }
         return previous == IntPtr.Zero ? 0 : CallWindowProc(previous, hwnd, msg, wParam, lParam);
-    }
-
-    static void DoRole(Bar bar, MenuRole role)
-    {
-        switch (role)
-        {
-            case MenuRole.Quit: Platform.AskToQuit(); break;
-            case MenuRole.Minimize: bar.Platform?.Minimize(); break;
-            case MenuRole.Zoom: bar.Platform?.ToggleMaximized(); break;
-            case MenuRole.FullScreen: bar.Platform?.ToggleFullScreen(); break;
-        }
     }
 }

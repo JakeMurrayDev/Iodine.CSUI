@@ -52,7 +52,8 @@ public static partial class Win
             var look = Div().FlexRow().ItemsCenter().MinH(36).Mx(4).My(2).Ps(() => indent.Value).Rounded(4).HitOutset(4, 2);
             if (icon is not null)
             {
-                look.Child(Div().W(40).FlexNone().FlexRow().ItemsCenter().JustifyCenter().Child(IconOf(() => icon(row.Item))));
+                look.Child(Div().W(40).FlexNone().FlexRow().ItemsCenter().JustifyCenter().Child(
+                    Svg(() => icon(row.Item)).Size(16).FlexNone().AccessibilityHidden()));
             }
 
             string Name() => at.Value < 0 ? "" : items.TextAt(at.Value) ?? "";
@@ -79,12 +80,6 @@ public static partial class Win
         }
 
         return pane.Child(tree.Root(list.WFull().Flex1().MinH(0)));
-    }
-
-    static Node IconOf(Func<SvgDocument?> icon)
-    {
-        var shown = Memo(icon);
-        return Div().Size(16).FlexNone().Show(() => shown.Value is not null, () => Div().For(() => (SvgDocument[])[shown.Value!], static doc => Glyph(doc, 16)));
     }
 
     /// <summary>Builds the command bar at the top of a page, 48 pixels high, as WinUI draws one.</summary>

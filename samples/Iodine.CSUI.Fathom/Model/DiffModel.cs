@@ -38,9 +38,6 @@ sealed class DiffModel
     /// <summary>The commit the diff is of, when it is of one.</summary>
     public string? Commit { get; private set; }
 
-    /// <summary>Told when another file's diff replaces the one shown.</summary>
-    public event Action? Replaced;
-
     public void Show(DiffSource source, string? commit, FileChange? file)
     {
         bool same = file is not null && file == File.Peek() && source == _source.Peek() && commit == Commit && _document.Peek() is not null && !Reading.Peek();
@@ -63,9 +60,9 @@ sealed class DiffModel
 
         _reading = _workspace.Run(async ctx =>
         {
-            var progress = new Progress(ctx.Dispatcher, read =>
+            var progress = ctx.Progress<int>(read =>
             {
-                if (!same && !ctx.CancellationToken.IsCancellationRequested)
+                if (!same)
                 {
                     Take(document, read);
                 }
@@ -98,7 +95,6 @@ sealed class DiffModel
         {
             _document.Value = document;
             Selection.Clear();
-            Replaced?.Invoke();
         }
 
         _read.Value = read;
@@ -154,12 +150,9 @@ sealed class DiffModel
 /// </summary>
 sealed class CodeText
 {
-    /// <summary>The most colors on a line. What comes after has the last one's.</summary>
-    public const int MostRuns = 24;
-
     const int TabWidth = 4;
 
-    readonly CodeRun[] _runs = new CodeRun[MostRuns];
+    CodeRun[] _runs = new CodeRun[32];
     readonly char[] _real = new char[DiffDocument.MostShown];
     char[] _shown = new char[256];
     int _realLength, _length, _count;
@@ -202,6 +195,11 @@ sealed class CodeText
         if (at.Kind is DiffLineKind.Added or DiffLineKind.Removed or DiffLineKind.Context)
         {
             document.Language.Runs(Shown, at.State, _runs, out _count);
+            while (_count == _runs.Length)
+            {
+                _runs = new CodeRun[_runs.Length * 2];
+                document.Language.Runs(Shown, at.State, _runs, out _count);
+            }
         }
         else
         {
@@ -209,9 +207,8 @@ sealed class CodeText
         }
     }
 
-    public ReadOnlySpan<char> Run(int i) => i < _count ? Shown.Slice(_runs[i].Start, _runs[i].Length) : default;
-
-    public CodeKind KindOf(int i) => i < _count ? _runs[i].Kind : CodeKind.Plain;
+    /// <summary>The stretches of one kind, in order, which cover all that is shown.</summary>
+    public ReadOnlySpan<CodeRun> Runs => _runs.AsSpan(0, _count);
 
     /// <summary>What part of the line stands for, with its tabs as tabs.</summary>
     public ReadOnlySpan<char> Real(int start, int end) => _real.AsSpan(At(start)..At(end));

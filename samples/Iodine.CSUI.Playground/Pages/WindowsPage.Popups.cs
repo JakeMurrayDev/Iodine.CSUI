@@ -16,18 +16,20 @@ static partial class WindowsPage
         var toasts = new Toasts();
         return Kit.Section("Tooltips, flyouts, dialogs, info bars and toasts",
             "Rest the pointer on Info for a tooltip. Sound opens a flyout that takes focus; Escape or a click outside closes " +
-            "it. Replace opens a dialog: Enter presses Replace, Escape presses Cancel. Rename opens one that holds a form: it " +
-            "stays while the name is empty and for the second that renaming takes. The last row's buttons show toasts in the " +
-            "window's corner, which a drag to the right closes.",
+            "it. The Replace buttons open a dialog about the file each names: Enter presses Replace, Escape presses Cancel. " +
+            "Rename opens one that holds a form: it stays while the name is empty and for the second that renaming takes. The " +
+            "last row's buttons show toasts in the window's corner, which a drag to the right closes.",
             ProvideTheme(static () => Themes.Current.IsDark ? Win.Dark : Win.Light, () => Win.Toasts(toasts)),
             Both(() =>
             {
-                Signal<bool> replace = Signal(false), rename = Signal(false);
+                var replace = Signal<string?>(null);
+                var rename = Signal(false);
                 return Div().FlexCol().Gap(18).Children(
                     Row(
                         Win.ToolTip(Win.Button("Info"), "Shows what this button does"),
                         Win.Flyout(Win.Button("Sound"), () => Win.Slider(Signal(30.0), header: "Volume"), Side.Bottom),
-                        Win.Button("Replace…").OnClick(_ => replace.Value = true),
+                        Win.Button("Replace Report…").OnClick(_ => replace.Value = "Report.pdf"),
+                        Win.Button("Replace Notes…").OnClick(_ => replace.Value = "Notes.txt"),
                         Win.Button("Rename…").OnClick(_ => rename.Value = true)),
                     Text(t => t.Append(answer.Value)).TextColor(static t => t.TextMuted),
                     Row(
@@ -40,12 +42,12 @@ static partial class WindowsPage
                         Win.InfoBar(warning, "Low on space", "Less than 1 GB is left.", WinSeverity.Warning),
                         Win.InfoBar(error, "Offline", "Changes are kept until you connect.", WinSeverity.Error, closable: false),
                         Win.HyperlinkButton("Show them again").OnClick(_ => info.Value = success.Value = warning.Value = true)),
-                    Win.ContentDialog(replace, "Replace the file?",
-                        "A file named Report.pdf is already in Documents. Replacing it overwrites what it holds.",
+                    Win.ContentDialog(replace, static _ => "Replace the file?",
+                        static file => $"A file named {file} is already in Documents. Replacing it overwrites what it holds.",
                         [
-                            new WinDialogButton("Replace", () => answer.Value = "Replaced", IsDefault: true),
-                            new WinDialogButton("Keep both", () => answer.Value = "Kept both"),
-                            new WinDialogButton("Cancel", () => answer.Value = "Cancelled"),
+                            new WinDialogButton<string>("Replace", file => answer.Value = $"Replaced {file}", IsDefault: true),
+                            new WinDialogButton<string>("Keep both", file => answer.Value = $"Kept both, the new one as a copy of {file}"),
+                            new WinDialogButton<string>("Cancel", _ => answer.Value = "Cancelled"),
                         ]),
                     Win.ContentDialog(rename, "Rename", () => NameForm(name),
                         [

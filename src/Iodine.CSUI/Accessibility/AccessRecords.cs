@@ -1061,19 +1061,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return info.DefaultRole;
         }
 
-        if (((flags & UiFlags.Scroll) != 0 || _tellsOfViews) && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
+        bool told = (flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { PartDescription: not null }
+            or { Checked: >= 0 } or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off } or { ControlledBy: > 0 }
+            || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0);
+        if ((told || (flags & UiFlags.Scroll) != 0 || _tellsOfViews) && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
         {
             return Role.ScrollView;
         }
 
-        if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { PartDescription: not null }
-            or { Checked: >= 0 } or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off } or { ControlledBy: > 0 }
-            || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0))
-        {
-            return Role.Group;
-        }
-
-        return Role.Generic;
+        return told ? Role.Group : Role.Generic;
     }
 
     /// <summary>

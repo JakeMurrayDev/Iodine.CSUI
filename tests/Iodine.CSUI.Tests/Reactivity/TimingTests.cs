@@ -489,4 +489,24 @@ public class TimingTests
         failing.State.Should().Be(ResourceState.Errored);
         failing.Error.Should().BeOfType<FormatException>();
     });
+
+    /// <summary>Each await that comes back to the UI thread is such a post.</summary>
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        [Theory, InlineData(false), InlineData(true)]
+        public void Posting_a_callback_with_its_state_and_running_it_allocates_nothing(bool awaited) => TestWindow.Run(() =>
+        {
+            var d = Dispatcher.Current;
+            int[] ran = [0];
+            SendOrPostCallback run = static state => ((int[])state!)[0]++;
+            Action<SendOrPostCallback, object?> post = awaited ? d.PostContinuation : d.Post;
+            Allocation.Steady(_ =>
+            {
+                post(run, ran);
+                d.RunDue();
+            }, warmUp: 2_000, steps: 1_000).Should().Be(0);
+            ran[0].Should().BeGreaterThanOrEqualTo(3_000);
+        });
+    }
 }

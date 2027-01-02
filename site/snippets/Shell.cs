@@ -44,6 +44,15 @@ static class Shell
         #endregion
     }
 
+    static NativeMenuItem OpenRecent(Signal<string[]> recent, Action<string> open)
+    {
+        #region menu-made-as-it-opens
+        return NativeMenuItem.Of("Open Recent", () => new NativeMenu("",
+            [.. recent.Value.Select(path =>
+                NativeMenuItem.Run(Path.GetFileName(path), () => open(path)))]));
+        #endregion
+    }
+
     static async Task SaveBoard(PlatformWindow platformWindow, IEnumerable<string> lines)
     {
         #region dialogs
@@ -153,18 +162,31 @@ static class Windows
 
     static Node Content(PlatformWindow window) => Div();
 
-    static void Open(TextSystem text, WindowPlacement saved)
+    static void Open(WindowPlacement saved)
     {
         #region window-options
-        var window = new PlatformWindow(new WindowOptions
+        var notes = SignalWindow.Open(new WindowOptions
         {
             Title = "Notes",
             Size = new Size(900, 600),
             MinimumSize = new Size(480, 320),
             TitleBar = TitleBarStyle.Hidden,          // the content runs under the title bar
             Background = WindowBackground.Material,   // the OS's blurred material behind it
-        }.At(saved), text);                           // where it was last time
+        }.At(saved), window => Content(window));      // where it was last time, and what goes in it
+
+        var window = notes.PlatformWindow!;
         window.Closed += () => Save(window.Placement);
+        #endregion
+    }
+
+    static Node Links(string address, string savedTo)
+    {
+        #region links-and-files
+        return Div().Children(
+            Text(address).OnClick(_ => Platform.OpenUrl(address)),          // in the browser, or the mail app
+            Text("Show in Folder").OnClick(_ => Platform.Reveal(savedTo)),  // in Finder, Explorer or the file manager
+            Text("Privacy Settings").OnClick(_ =>
+                Platform.OpenUrl("ms-settings:privacy", "ms-settings")));   // another scheme, for this call only
         #endregion
     }
 
@@ -286,23 +308,15 @@ static class Windows
             };
             Platform.Opened += OpenNote;                 // a link or a document, also the one that started the app
 
-            using var window = new PlatformWindow("Notes", 400, 800, TextSystem.CreateDefault());
-            using var ui = SignalWindow.Mount(window, Notes);
-            window.Input += e => ui.Dispatch(e);
-            window.Frame += () => ui.Draw();
+            SignalWindow.Open(new WindowOptions { Title = "Notes", Size = new Size(400, 800) }, _ => Notes());
             Platform.Run();
         }
         #endregion
 
         #region several-windows
-        static void OpenWindow(string? noteId)
-        {
-            var window = new PlatformWindow(new WindowOptions { Title = "Notes", RestoreKey = noteId }, s_text);
-            var ui = SignalWindow.Mount(window, () => Note(window.RestoreKey));   // on an iPad, perhaps the note it showed last time
-            window.Input += e => ui.Dispatch(e);
-            window.Frame += () => ui.Draw();
-            window.Closed += ui.Dispose;
-        }
+        static void OpenWindow(string? noteId) => SignalWindow.Open(
+            new WindowOptions { Title = "Notes", RestoreKey = noteId },
+            window => Note(window.RestoreKey));                                  // on an iPad, perhaps the note it showed last time
 
         static void RunNotes()
         {
@@ -323,7 +337,5 @@ static class Windows
             }
         }
         #endregion
-
-        static readonly TextSystem s_text = TextSystem.CreateDefault();
     }
 }

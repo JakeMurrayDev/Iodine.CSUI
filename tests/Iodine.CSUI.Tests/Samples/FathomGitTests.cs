@@ -83,6 +83,28 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
         log.Find("not a hash").Should().Be(-1);
     }
 
+    [Theory]
+    [InlineData("src/a.cs", true, true)]
+    [InlineData("made/", true, true)]
+    [InlineData("a..b/...", true, true)]
+    [InlineData("", false, false)]
+    [InlineData("/", false, false)]
+    [InlineData("/etc/passwd", false, false)]
+    [InlineData("../other/a.cs", false, false)]
+    [InlineData("src/../../a.cs", false, false)]
+    [InlineData("src//a.cs", false, false)]
+    [InlineData("//server/share/a.cs", false, false)]
+    [InlineData(@"\\server\share\a.cs", true, false)]
+    [InlineData(@"src\..\..\a.cs", true, false)]
+    [InlineData("C:/a.cs", true, false)]
+    [InlineData("a.cs:hidden", true, false)]
+    public void A_name_that_leads_out_of_the_repository_is_told(string path, bool elsewhere, bool onWindows)
+    {
+        var file = new FileChange(path, null, ChangeKind.Added);
+        file.IsInside(onWindows: false).Should().Be(elsewhere);
+        file.IsInside(onWindows: true).Should().Be(onWindows);
+    }
+
     [Fact]
     public void Every_line_of_the_graph_leads_from_a_commit_to_its_parent()
     {

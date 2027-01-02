@@ -52,7 +52,7 @@ sealed class App(TextSystem text, string? dataFolder)
             Size = new Size(1280, 820),
             MinimumSize = new Size(760, 420),
             TitleBar = TitleBarStyle.Hidden,
-        }, () => new RepositoryView(workspace).Build(), workspace);
+        }, platform => new RepositoryView(workspace).Build(platform), workspace);
         workspace.Start(window.Page);
         _welcome?.Platform.Close();
         return null;
@@ -69,24 +69,21 @@ sealed class App(TextSystem text, string? dataFolder)
 
         var said = Signal(problem);
         _welcome = Show(new WindowOptions { Title = "Fathom", Size = new Size(560, 420), TitleBar = TitleBarStyle.Hidden, Resizable = false },
-            () => WelcomeView.Build(Recent, said, folder => said.Value = Open(folder), Choose), null);
+            _ => WelcomeView.Build(Recent, said, folder => said.Value = Open(folder), Choose), null);
     }
 
-    AppWindow Show(WindowOptions options, Func<Node> build, Workspace? workspace)
+    AppWindow Show(WindowOptions options, Func<PlatformWindow, Node> build, Workspace? workspace)
     {
-        var platform = new PlatformWindow(options, text);
-        var page = SignalWindow.Mount(platform, () => build()
+        var page = SignalWindow.Open(options, platform => build(platform)
             .OnAction<OpenRepository>(_ => Choose())
             .OnAction<CloseWindow>(_ => platform.Close())
-            .OnAction<RevealRepository>(_ => Finder.Reveal(workspace?.Repository.Root))
-            .OnDrop<DroppedFile>((dropped, _) => Report(Open(Directory.Exists(dropped.Path) ? dropped.Path : Path.GetDirectoryName(dropped.Path)!), workspace)));
+            .OnAction<RevealRepository>(_ => Platform.Reveal(workspace!.Repository.Root), () => workspace is not null)
+            .OnDrop<DroppedFile>((dropped, _) => Report(Open(Directory.Exists(dropped.Path) ? dropped.Path : Path.GetDirectoryName(dropped.Path)!), workspace)), text);
         page.Keymap = RepositoryView.Keys().Bind("secondary-o", new OpenRepository()).Bind("secondary-w", new CloseWindow());
         page.MenuBar = Menus(workspace);
-        var window = new AppWindow(platform, page, workspace);
+        var window = new AppWindow(page.PlatformWindow!, page, workspace);
         _windows.Add(window);
-        platform.Input += e => page.Dispatch(e);
-        platform.Frame += () => page.Draw();
-        platform.Closed += () =>
+        window.Platform.Closed += () =>
         {
             _windows.Remove(window);
             if (_welcome == window)
@@ -95,8 +92,6 @@ sealed class App(TextSystem text, string? dataFolder)
             }
 
             workspace?.Dispose();
-            page.Dispose();
-            Platform.Post(platform.Dispose);
         };
         return window;
     }
@@ -111,7 +106,7 @@ sealed class App(TextSystem text, string? dataFolder)
 
     async void Choose()
     {
-        var owner = _windows.Find(static w => w.Platform.IsActive) ?? _windows[0];
+        var owner = _windows.Find(static w => w.Platform == Platform.ActiveWindow) ?? _windows[0];
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (await Dialogs.OpenFolder(home + Path.DirectorySeparatorChar, owner: owner.Platform, title: "Open a repository") is [{ } folder, ..] && Open(folder) is { } problem)
         {
@@ -125,13 +120,13 @@ sealed class App(TextSystem text, string? dataFolder)
         }
     }
 
-    NativeMenuBar Menus(Workspace? workspace)
+    public NativeMenuBar Menus(Workspace? workspace)
     {
         var file = new NativeMenu("File",
             NativeMenuItem.For("Open Repository…", new OpenRepository()),
-            NativeMenuItem.Of(new NativeMenu("Open Recent", [.. Recent.Folders.Select(folder => NativeMenuItem.Run(Recent.Short(folder), () => Report(Open(folder), workspace)))])),
+            NativeMenuItem.Of("Open Recent", () => new NativeMenu("", [.. Recent.Folders.Select(folder => NativeMenuItem.Run(Recent.Short(folder), () => Report(Open(folder), workspace)))])),
             NativeMenuItem.Separator(),
-            NativeMenuItem.For("Show in Finder", new RevealRepository()).Enabled(() => workspace is not null),
+            NativeMenuItem.For("Show in Finder", new RevealRepository()),
             NativeMenuItem.For("Close Window", new CloseWindow()));
         if (workspace is null)
         {
@@ -143,37 +138,27 @@ sealed class App(TextSystem text, string? dataFolder)
             file,
             NativeMenuBar.Edit(),
             new NativeMenu("View",
-                NativeMenuItem.For("Changes", new ShowPage(Page.Changes)).Checked(() => workspace.Page.Value == Page.Changes),
-                NativeMenuItem.For("History", new ShowPage(Page.History)).Checked(() => workspace.Page.Value == Page.History),
+                NativeMenuItem.For("Changes", new ShowPage(Page.Changes)).Checked(() => workspace.Page == Page.Changes),
+                NativeMenuItem.For("History", new ShowPage(Page.History)).Checked(() => workspace.Page == Page.History),
                 NativeMenuItem.Separator(),
                 NativeMenuItem.For("Find Commits", new FindCommit()),
                 NativeMenuItem.For("Read Again", new ReadAgain())),
             new NativeMenu("Repository",
-                NativeMenuItem.For("Stage Selected Files", new StageChosen()).Enabled(() => workspace.Changes.Unstaged.Chosen is not null),
-                NativeMenuItem.For("Unstage Selected Files", new UnstageChosen()).Enabled(() => workspace.Changes.Staged.Chosen is not null),
-                NativeMenuItem.For("Discard Changes…", new DiscardChosen()).Enabled(() => workspace.Changes.Unstaged.AllChosen.Any(Changes.CanDiscard)),
+                NativeMenuItem.For("Stage Selected Files", new StageChosen()),
+                NativeMenuItem.For("Unstage Selected Files", new UnstageChosen()),
+                NativeMenuItem.For("Stage Selected Lines", new StageLines())
+                    .Label(() => workspace.Changes.Diff.Source == DiffSource.Staged ? "Unstage Selected Lines" : "Stage Selected Lines"),
+                NativeMenuItem.For("Discard Changes…", new DiscardChosen()),
                 NativeMenuItem.Separator(),
-                NativeMenuItem.For("Commit", new CommitStaged()).Enabled(() => workspace.Changes.CanCommit),
+                NativeMenuItem.For("Commit", new CommitStaged()),
                 NativeMenuItem.Separator(),
-                NativeMenuItem.For("Copy Commit Hash", new CopyHash()).Enabled(() => workspace.History.Selected is not null)),
+                NativeMenuItem.For("Copy Commit Hash", new CopyHash())),
             NativeMenuBar.Window());
     }
 }
 
 /// <summary>A window of the app's, and the repository it shows, if it shows one.</summary>
 sealed record AppWindow(PlatformWindow Platform, SignalWindow Page, Workspace? Workspace);
-
-/// <summary>Shows files where they are.</summary>
-static class Finder
-{
-    public static void Reveal(string? path)
-    {
-        if (path is not null && OperatingSystem.IsMacOS())
-        {
-            using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-R", path } });
-        }
-    }
-}
 
 /// <summary>The repositories opened last, the newest first, kept in a file.</summary>
 sealed class Recent(string? file)

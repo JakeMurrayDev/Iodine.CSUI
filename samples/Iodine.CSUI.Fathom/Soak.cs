@@ -159,11 +159,9 @@ sealed class Soak
         var (history, changes) = (kept.Workspace.History, kept.Workspace.Changes);
         for (int i = 0; i < 4; i++)
         {
-            int row = _random.Next(history.Read);
-            history.PointAt(row);
-            string? hash = history.Selected;
-            history.Table.Layout!.ScrollToIndex(row, ScrollAlign.Center);
-            kept.Until("a commit's diff shows", () => history.Details.Peek()?.Hash == hash && (history.Files.Files.Count == 0 || history.Diff is { Read: > 0, Reading.Value: false }));
+            string hash = history.Log.HashOf(_random.Next(history.Read));
+            history.GoTo(hash);
+            kept.Until("a commit's diff shows", () => history.Details?.Hash == hash && (history.Files.Files.Count == 0 || history.Diff is { Read: > 0, Reading.Value: false }));
         }
 
         history.Query.Value = round % 2 == 0 ? "frame timer" : "reyes";
@@ -172,16 +170,16 @@ sealed class Soak
         kept.Until("every commit is listed again", () => history.Rows.Count == history.Read);
 
         // the page is left while a long diff is half read
-        history.PointAt(history.Read - _commits);
+        history.GoTo(history.Log.HashOf(history.Read - _commits));
         kept.Until("the long diff begins", () => history.Diff is { Read: > 1_000 });
-        kept.Workspace.Page.Value = Fathom.Page.Changes;
+        kept.Workspace.Show(Fathom.Page.Changes);
         File.WriteAllText(Path.Combine(_folder, "Soak.cs"), string.Create(CultureInfo.InvariantCulture, $"class Round{round};\n"));
         kept.Until("the edited file shows by itself", () => changes.Unstaged.Files.Any(static f => f.Path == "Soak.cs"));
         changes.StageAll();
         kept.Until("everything is staged", () => changes.Unstaged.Files.Count == 0);
         changes.UnstageAll();
         kept.Until("nothing is staged", () => changes.Staged.Files.Count == 0);
-        changes.Unstaged.PointAt("Soak.cs");
+        changes.Selection.Replace(new FileKey(DiffSource.Unstaged, "Soak.cs"));
         changes.StageChosen();
         kept.Until("the file is staged", () => changes.Staged.Files.Count == 1);
         changes.Message.Value = "Round " + round.ToString(CultureInfo.InvariantCulture);
@@ -195,10 +193,9 @@ sealed class Soak
         }
 
         // each round ends the same way, for what is counted between them
-        kept.Workspace.Page.Value = Fathom.Page.History;
+        kept.Workspace.Show(Fathom.Page.History);
         kept.Frame();
-        history.PointAt(0);
-        history.Table.Layout!.ScrollToIndex(0);
+        history.GoTo(history.Log.HashOf(0));
         string? newest = history.Selected;
         kept.Until("the newest commit's diff shows", () => history.Diff.Commit == newest && history.Diff is { Read: > 0, Reading.Value: false });
         for (int i = 0; i < 20; i++)

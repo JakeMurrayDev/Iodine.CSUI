@@ -232,6 +232,28 @@ public class HeadlessSplitterTests
         r.Size.Value.Should().Be(0);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_divider_says_how_far_it_goes_whichever_part_is_made_first(bool handleFirst) => TestWindow.Run(() =>
+    {
+        Node pane = default;
+        using var w = new TestWindow(() =>
+        {
+            var splitter = new Splitter(Signal(200f)) { Min = 100, MinRest = 150 };
+            Node handle = handleFirst ? splitter.Handle(Div().W(2).Label("Folders")) : default;
+            pane = splitter.Pane(Div().Label("The folders").Role(Role.Group));
+            var rest = splitter.Rest(Div());
+            handle = handleFirst ? handle : splitter.Handle(Div().W(2).Label("Folders"));
+            return splitter.Root(Div().SizeFull()).Children(pane, handle, rest);
+        }, new Size(600, 300));
+        w.Draw();
+        w.Get(Role.Separator, "Folders").Range.Should().Be(new AccessRange(200, 100, 448));
+        w.Resize(new Size(500, 300)).Draw();
+        w.Get(Role.Separator, "Folders").Range.Should().Be(new AccessRange(200, 100, 348));
+        w.Get(Role.Separator, "Folders").Controls!.Name.Should().Be("The folders");
+    });
+
     [Fact]
     public void Assistive_technology_hears_a_splitter_with_the_panes_size_and_moves_it() => TestWindow.Run(() =>
     {

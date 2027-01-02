@@ -30,7 +30,7 @@ internal sealed partial class UiStore
     RichText? RichOfLine(int line)
     {
         int r = Runs[Tree.Payload(line)].Rich;
-        return r != 0 ? _richTexts[r - 1] as RichText : null;
+        return r > 0 ? _richTexts[r - 1] as RichText : null;
     }
 
     ref EditorState RichEditor(Node editor, out RichText rich)
@@ -75,7 +75,7 @@ internal sealed partial class UiStore
     {
         ref var run = ref Runs[Tree.Payload(line)];
         TextTouched(line);
-        if (run.Rich != 0)
+        if (run.Rich > 0)
         {
             _richTexts[run.Rich - 1]!.BoxesStale = true;
         }

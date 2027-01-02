@@ -17,6 +17,8 @@ public partial class IosMirrorTests
     /// <summary>A control, or several, with what is done to it before it is looked at.</summary>
     sealed record Case(string Covers, Func<Node> Build, Action<TestWindow>? Then = null);
 
+    sealed record NewCard;
+
     static SvgDocument Icon() => SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
 
     static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
@@ -88,6 +90,21 @@ public partial class IosMirrorTests
             w.Click(w.Get(Role.Group, "Board"), MouseButton.Right).Advance(TimeSpan.FromSeconds(1));
             w.Get(Role.MenuItem, "Paste").Should().NotBeNull();
         }),
+        new(nameof(Ios.MenuActionItem), static () =>
+        {
+            var menu = new ContextMenu<string>(Titles("New card", "Paste"));
+            return Ios.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group).OnAction<NewCard>(static _ => { }), menu,
+                () => [Ios.MenuActionItem(menu, "New card", new NewCard()), Ios.MenuItem(menu, "Paste")]);
+        }, static w =>
+        {
+            w.Window.Keymap = new Keymap().Bind("secondary-n", new NewCard());
+            w.Click(w.Get(Role.Group, "Board"), MouseButton.Right).Advance(TimeSpan.FromSeconds(1));
+        }),
+        new(nameof(Ios.ContextMenu), static () => Ios.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), new NativeMenu("",
+            NativeMenuItem.Run("New card", static () => { }).Shortcut("secondary-n"), NativeMenuItem.Separator(),
+            NativeMenuItem.Run("Pinned", static () => { }).Checked(static () => true),
+            NativeMenuItem.Of("Move to", static () => new NativeMenu("", NativeMenuItem.Run("Top", static () => { }))))),
+            static w => w.Click(w.Get(Role.Group, "Board"), MouseButton.Right).Advance(TimeSpan.FromSeconds(1))),
         new(nameof(Ios.Popover), static () => Ios.Popover(Ios.Button("Rename"), static () => Div().P(20).Child(Text("Popover content")), open: Signal(true))),
         new(nameof(Ios.Popover), static () => Ios.Popover(Ios.Button("Rename"), static () => Div().P(20).Child(Text("Popover content")), Side.InlineEnd, open: Signal(true))),
         new(nameof(Ios.Tooltip), static () => Ios.Tooltip(Ios.Button("Rename"), "Gives it another name"),

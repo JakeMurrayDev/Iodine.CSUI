@@ -135,10 +135,21 @@ public sealed unsafe class TextSystem : IDisposable
     readonly AtlasTile[] _recentTiles = new AtlasTile[1024];
     readonly bool[] _recentSet = new bool[1024];
     readonly Dictionary<(byte Font, float Size), (ushort Glyph, float Advance)> _ellipsis = new();
+    readonly CharacterSize[] _characters = new CharacterSize[CharacterSlots];
+    int _characterCount, _characterNext, _charactersRegistered;
     LinePiece[] _pieces = new LinePiece[16];
     SpritePrim[] _run = new SpritePrim[64];
     int _runCount;
     byte[] _coverage = new byte[4096];
+
+    /// <summary>
+    /// How many fonts' character widths are remembered. A window asks for one or two, which are found first. Each is looked at
+    /// in turn, as no two then share a place: that many in use shape nothing, whichever they are.
+    /// </summary>
+    internal const int CharacterSlots = 16;
+
+    /// <summary>How wide a character was found to be in a font, a size and a spacing.</summary>
+    record struct CharacterSize(TextFont Font, float Size, float Spacing, float Width);
 
     /// <summary>Represents the default line height as a multiple of the font size.</summary>
     internal const float LineHeightFactor = 1.3f;
@@ -295,6 +306,38 @@ public sealed unsafe class TextSystem : IDisposable
         float asc = inst.Ascender * s, desc = -inst.Descender * s;
         float baseline = MathF.Round((lh - (asc + desc)) / 2 + asc);
         return new LineMetrics(fontSize, width, baseline, lh);
+    }
+
+    /// <summary>Returns how wide a character is in a text style: the advance of a "0" and the space after it.</summary>
+    /// <remarks>
+    /// It is shaped as the style's text is, so a font's features, its optical sizes and the font that stands in for one
+    /// without figures all count. What was found is kept, so that every row in view may ask in every layout.
+    /// </remarks>
+    /// <param name="style">The text style.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    internal float CharacterWidth(in TextStyle style)
+    {
+        var font = style.Font;
+        float size = style.ShownSize, spacing = style.SpacingPx;
+        int registered = FontRegistry.Version;
+        if (registered != _charactersRegistered)
+        {
+            (_characterCount, _characterNext, _charactersRegistered) = (0, 0, registered);
+        }
+
+        foreach (ref readonly var known in _characters.AsSpan(0, _characterCount))
+        {
+            if (known.Size == size && known.Spacing == spacing && known.Font == font)
+            {
+                return known.Width;
+            }
+        }
+
+        float width = Shaper.Shape("0", font, size, spacing: spacing).Width;
+        _characters[_characterNext] = new CharacterSize(font, size, spacing, width);
+        _characterNext = (_characterNext + 1) % CharacterSlots;
+        _characterCount = Math.Min(_characterCount + 1, CharacterSlots);
+        return width;
     }
 
     /// <summary>Shapes a line of text in the default font, cached for a frame.</summary>
@@ -457,7 +500,7 @@ public sealed unsafe class TextSystem : IDisposable
 
     /// <summary>
     /// Emit a paragraph whose runs differ in size, colour and decoration: lines at their own
-    /// <paramref name="boxes"/>, and each glyph in the paint of the run holding its first character
+    /// <paramref name="boxes"/>, or one under the other when there are none, and each glyph in the paint of the run holding its first character
     /// (<paramref name="runStarts"/> ascending, run k painting as <c>paints[runPaint[k]]</c>). Underlines and
     /// strikethroughs go over the line's glyphs, one bar for each stretch that paints alike. A last line cut short ends in
     /// an ellipsis in the paragraph's own font and the first paint's colour.
@@ -470,7 +513,7 @@ public sealed unsafe class TextSystem : IDisposable
         for (int i = 0; i < lines.Length; i++)
         {
             ref readonly var line = ref lines[i];
-            var box = boxes[i];
+            var box = boxes.IsEmpty ? new LineBox(i * p.LineHeight, p.LineHeight, p.Ascent) : boxes[i];
             float top = origin.Y + box.Top;
             float overhang = box.Height;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,

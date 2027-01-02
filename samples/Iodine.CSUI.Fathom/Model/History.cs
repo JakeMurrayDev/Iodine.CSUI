@@ -22,17 +22,22 @@ sealed class History
     readonly Signal<RowList?> _found = Signal<RowList?>(null);
     readonly Signal<string?> _selected = Signal<string?>(null);
     GraphPages _graph;
-    TaskHandle? _reading, _searching, _opening;
+    TaskHandle? _reading, _searching;
+    Resource<CommitDetails>? _details;
     (string Hash, bool Show)? _wanted;
-    bool _moving;
 
     public History(Workspace workspace)
     {
         _workspace = workspace;
         _graph = new GraphPages(_log.Peek());
         Selection = new SelectionModel<int> { OnChange = Chosen };
-        Table = new Table<int>(new RowKeys(() => Rows), Selection);
-        Files = new FileList(SelectionMode.Single);
+        Table = new Table<int>(new RowKeys(() => Rows), Selection)
+        {
+            RowMenu = _ => new NativeMenu("",
+                NativeMenuItem.For("Copy Commit Hash", new CopyHash()),
+                NativeMenuItem.Run("Copy Description", () => workspace.Copy(SelectedSubject))),
+        };
+        Files = new FileList(DiffSource.Commit, new SelectionModel<FileKey>());
         Diff = new DiffModel(workspace);
     }
 
@@ -46,8 +51,8 @@ sealed class History
     /// <summary>The first line of its message.</summary>
     public string? SelectedSubject => _selected.Value is { } hash && _log.Value.Find(hash) is >= 0 and var row ? Encoding.UTF8.GetString(_log.Value.SubjectOf(row)) : null;
 
-    /// <summary>The commit chosen, once it is read.</summary>
-    public Signal<CommitDetails?> Details { get; } = Signal<CommitDetails?>(null);
+    /// <summary>The commit chosen, once it is read. The one before shows until then, unless none was chosen in between.</summary>
+    public CommitDetails? Details => _selected.Value is null || _details is not { State: not ResourceState.Pending } details ? null : details.Latest;
 
     /// <summary>The files that commit changed.</summary>
     public FileList Files { get; }
@@ -76,36 +81,32 @@ sealed class History
     /// <summary>The rows the table lists. Each row asks for them as it is reused, so they are made only when they change.</summary>
     public RowList Rows => _found.Value ?? _read.Value;
 
-    /// <summary>The names on each commit, by its hash, the checked out branch first.</summary>
-    public Dictionary<string, Ref[]>.AlternateLookup<ReadOnlySpan<char>> Names { get; private set; } = new Dictionary<string, Ref[]>().GetAlternateLookup<ReadOnlySpan<char>>();
-
     /// <summary>The graph's lines at a row.</summary>
     public (GraphPage Page, int Row) GraphAt(int row) => _graph.At(row, _read.Peek().Count);
 
     /// <summary>What follows the selection and the search field. The view makes it, so that it ends with it.</summary>
     public void Follow()
     {
-        Effect(() =>
+        _details = Resource(() => _selected.Value, s_rest, ReadCommit);
+        _workspace.Report(_details);
+        var details = Memo(() => Details);
+        Watch(() => details.Value, of =>
         {
-            string? hash = _selected.Value;
-            Untrack(() => Open(hash));
+            using var _ = BatchScope();
+            Files.Take(of?.Files ?? []);
+            if (Files.Chosen is null)
+            {
+                Files.ChooseFirst();
+            }
         });
-        Effect(() =>
-        {
-            string query = Query.Value.Trim();
-            Untrack(() => Search(query));
-        });
-        Effect(() =>
-        {
-            var file = Files.Chosen;
-            Untrack(() => Diff.Show(DiffSource.Commit, Details.Peek()?.Hash, file));
-        });
+        Watch(() => Files.Chosen, file => Diff.Show(DiffSource.Commit, Details?.Hash, file));
+        var query = Memo(() => Query.Value.Trim());
+        Watch(() => query.Value, Search);
     }
 
     /// <summary>Lists the newest commits, with the one checked out chosen, and reads all of them in their order.</summary>
     public void Begin(FirstLook look)
     {
-        Names = NamesOf(look.State).GetAlternateLookup<ReadOnlySpan<char>>();
         _wanted = look.State.Head is { } head ? (head, false) : null;
         Take(look.Newest, look.Newest.Read);
         Reload(look.State);
@@ -115,7 +116,6 @@ sealed class History
     public void Reload(RepositoryState state)
     {
         _reading?.Cancel();
-        Names = NamesOf(state).GetAlternateLookup<ReadOnlySpan<char>>();
         if (_read.Peek().Count == 0 && state.Head is { } head)
         {
             _wanted = (head, false);
@@ -124,9 +124,9 @@ sealed class History
         CommitLog log = new();
         _reading = _workspace.Run(async ctx =>
         {
-            var progress = new Progress(ctx.Dispatcher, read =>
+            var progress = ctx.Progress<int>(read =>
             {
-                if (!ctx.CancellationToken.IsCancellationRequested && (_log.Peek() == log || read >= LastShown() + 100))
+                if (_log.Peek() == log || read >= LastShown() + 100)
                 {
                     Take(log, read);
                 }
@@ -144,10 +144,7 @@ sealed class History
         }, Reading);
     }
 
-    int LastShown() => Table.Layout is VirtualList<int> list ? list.Rendered.End : 0;
-
-    static Dictionary<string, Ref[]> NamesOf(RepositoryState state) => state.Refs.GroupBy(static r => r.Hash)
-        .ToDictionary(static g => g.Key, g => g.OrderBy(r => r.Kind == RefKind.Branch && r.Name == state.Branch ? -1 : (int)r.Kind).ToArray());
+    int LastShown() => Table.Layout?.Rendered.End ?? 0;
 
     /// <summary>Lists what has been read, from another log or more of the same one.</summary>
     void Take(CommitLog log, int read)
@@ -160,11 +157,7 @@ sealed class History
             _log.Value = log;
             _read.Value = RowList.Empty;
             _found.Value = Query.Peek().Trim().Length > 0 ? RowList.Empty : null;
-            Move(static (selection, _) =>
-            {
-                var details = new ChangeDetails(ChangeReason.None);
-                selection.Clear(ref details);
-            }, 0);
+            Selection.Clear();
             _wanted = selected is null ? null : (selected, _wanted?.Show ?? false);
             Search(Query.Peek().Trim());
         }
@@ -178,21 +171,9 @@ sealed class History
         }
     }
 
-    /// <summary>Changes the selection without it counting as the user's choice.</summary>
-    void Move(Action<SelectionModel<int>, int> move, int row)
-    {
-        _moving = true;
-        move(Selection, row);
-        _moving = false;
-    }
-
     void Select(int row, bool show)
     {
-        Move(static (selection, row) =>
-        {
-            var details = new ChangeDetails(ChangeReason.None);
-            selection.Set([row], ref details);
-        }, row);
+        Selection.Replace(row);
         _selected.Value = _log.Peek().HashOf(row);
         if (show && Rows.IndexOf(row) is >= 0 and var index)
         {
@@ -200,19 +181,10 @@ sealed class History
         }
     }
 
-    /// <summary>Chooses a commit that a menu is opened over, unless it is the one chosen already.</summary>
-    public void PointAt(int row)
-    {
-        if (!Selection.IsSelected(row))
-        {
-            var details = new ChangeDetails(ChangeReason.TriggerPress);
-            Selection.Set([row], ref details);
-        }
-    }
-
     void Chosen(ReadOnlySpan<int> rows, ref ChangeDetails details)
     {
-        if (!_moving)
+        // the app's own changes say themselves which commit they are for
+        if (details.Reason != ChangeReason.ImperativeAction)
         {
             _wanted = null;
             _selected.Value = rows.Length > 0 ? _log.Peek().HashOf(rows[0]) : null;
@@ -226,7 +198,8 @@ sealed class History
         int row = _log.Peek().Find(hash);
         if (row >= 0 && row < _read.Peek().Count)
         {
-            if (Untrack(() => Rows).IndexOf(row) < 0)
+            _wanted = null;
+            if (Rows.IndexOf(row) < 0)
             {
                 Query.Value = "";
                 _found.Value = null;
@@ -240,32 +213,10 @@ sealed class History
         }
     }
 
-    // ---- the commit chosen ----
-
-    void Open(string? hash)
-    {
-        _opening?.Cancel();
-        if (hash is null)
-        {
-            Details.Value = null;
-            Files.Take([]);
-            return;
-        }
-
-        if (Details.Peek()?.Hash == hash)
-        {
-            return;
-        }
-
-        _opening = _workspace.Run(async ctx =>
-        {
-            await ctx.Delay(s_rest);
-            var details = await ctx.Background(cancel => _workspace.Repository.ReadCommit(hash, cancel));
-            using var _ = BatchScope();
-            Details.Value = details;
-            Files.Take(details.Files);
-        });
-    }
+    /// <summary>Reads a commit, unless it is the one read last, as when the selection comes back to it.</summary>
+    Task<CommitDetails> ReadCommit(string hash, AsyncContext ctx) => _details?.Latest is { } last && last.Hash == hash
+        ? Task.FromResult(last)
+        : ctx.Background(cancel => _workspace.Repository.ReadCommit(hash, cancel));
 
     // ---- searching ----
 
@@ -279,7 +230,7 @@ sealed class History
             _found.Value = null;
             if (kept >= 0)
             {
-                After(TimeSpan.Zero, () => Table.Layout?.ScrollToIndex(kept, ScrollAlign.Center));
+                Table.Layout?.ScrollToIndex(kept, ScrollAlign.Center);
             }
 
             return;
@@ -293,13 +244,7 @@ sealed class History
             var search = new CommitSearch(log, query);
             var found = new Chunks<int>();
             _found.Value = new FoundRows(found, 0);
-            var progress = new Progress(ctx.Dispatcher, count =>
-            {
-                if (!ctx.CancellationToken.IsCancellationRequested)
-                {
-                    _found.Value = new FoundRows(found, count);
-                }
-            });
+            var progress = ctx.Progress<int>(count => _found.Value = new FoundRows(found, count));
             int from = 0;
             while (true)
             {
@@ -331,7 +276,7 @@ sealed class CommitSearch(CommitLog log, string query)
     readonly Dictionary<string, bool> _authors = new(ReferenceEqualityComparer.Instance as IEqualityComparer<string>);
     readonly bool _maybeHash = query.Length >= 4 && query.All(char.IsAsciiHexDigit);
 
-    public void Look(int from, int to, Chunks<int> found, Progress progress, CancellationToken cancel)
+    public void Look(int from, int to, Chunks<int> found, IProgress<int> progress, CancellationToken cancel)
     {
         for (int row = from; row < to; row++)
         {

@@ -86,6 +86,7 @@ This is an early preview.
   - **The tree** is read again in full on each catch-up, which is fine for thousands of rows open but not for a hundred thousand.
 - **Popups:**
   - **Inside the window.** A popup is placed and kept within its window, never past its edges: a menu near the bottom of a small window flips or shifts rather than hanging below it, as a native popup window could.
+  - **A drawn menu of native items** shows no symbols, and leaves out About, Services, Hide and the other items that only macOS has. In a button's menu, `NativeMenuItem.Press` presses its keys at the button, which has focus once it is pressed, so Copy and Paste made that way belong in a context menu or a menu bar.
   - **Tried through tests.** Tooltips, popovers, preview cards and toasts are driven by pointer, keys and focus in the test window, and have been used by hand on Windows only.
   - **Read where it sits.** A navigation menu's popup is read by assistive technology after the list, where it is in the tree, not after its trigger as Tab reaches it. The trigger says it controls the popup, which a screen reader can go to.
   - **A trigger built under a still pointer** opens on the pointer's next move, not at once: popups follow the pointer's moves. `OnHover` handlers hear it at once.
@@ -106,6 +107,7 @@ This is an early preview.
   - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar draws no translucent material of its own: give it a transparent background over a window with the OS's (`WindowBackground.Material`). Menus open and close at once, without AppKit's fade.
   - **The accent** is the nearest of AppKit's eight to the one picked on Windows or in a Linux desktop's settings, unless the app picks one, and AppKit's blue where the desktop gives none.
   - **A menu's highlight** wasn't compared with AppKit's, which couldn't be photographed (see [the decisions](design/skins.md)).
+  - **The title bar.** macOS keeps the window's buttons about 12 points above the middle of `Mac.TitleBar`. AppKit centres them only in a window with an `NSToolbar`.
   - **Shortcuts** show in a menu but aren't told to assistive technology.
   - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **The Windows skin:**
@@ -137,10 +139,12 @@ This is an early preview.
   - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt and F10 have since been made to reach the menu bar, which CI checks and nobody has tried by hand. The right Alt doesn't, since it is AltGr on many keyboards, nor do Alt with a menu's letter and Alt+Space for the window's own menu, which SDL keeps from Windows. Pasting from a rich text area into Word keeps bold, italic and underline; whether it keeps colours and sizes is Word's choice: its "Merge Formatting" drops them, and "Keep Source Formatting" keeps them.
   - **Linux** has been tested on a real machine and works. Which parts were gone through isn't recorded, so this list still names those not known to have been tried. Tray icons need a StatusNotifier host, and dialogs a portal or zenity.
   - **Linux shows no menu bar of the window's own** (`MenuBar`): draw one in the window, with the headless `Menubar` or a skin's.
+  - **Links and files.** `Platform.OpenUrl` and `Platform.Reveal` haven't been tried on Windows or Linux.
   - **Bringing a window forward** (`Activate`) has run on macOS and Windows, where `bench shell` checks it. Off macOS it is SDL's raise, which the OS may turn into a flashing taskbar button or an attention mark.
   - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. On Windows `Notifications.LastError` says why one wasn't shown, but not that Do Not Disturb was on, as when one seemed lost on a PC: Windows puts it straight in its notification centre, and the app is told it was shown. A notification's picture is left out on Windows where the temporary folder's path has letters outside ASCII, as a user name may put there: SDL crashed on one. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
-  - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
+  - **Menus** are per window and built whole when set. A submenu whose items change is given as a function (`NativeMenuItem.Of(title, …)`); a changed list of items anywhere else means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
   - **A node's native menu** is built and tested on macOS and Windows and hasn't been opened by hand on either. Linux shows none.
+  - **Submenus made as they open** have been checked in a real menu bar and tray on macOS. The Windows bar's have a test that runs only on Windows and hasn't been run there.
   - **Pens on a desktop** have been tested with made-up events alone, not with a tablet.
   - **A trackpad on macOS.** SDL drops the event that says the fingers lifted, so a stretched view springs back after 80 ms of quiet, also under fingers that rest. When an inner view reaches its end, the rest of the same scroll moves the view around it, where AppKit's stays with the inner one.
   - **When the screen sleeps** has been read back from the system on macOS and in a simulator of iOS and an emulator of Android. Nobody has timed a phone, or looked on Windows or Linux, where [the framework asks the same of SDL](design/shell.md#when-the-screen-sleeps).

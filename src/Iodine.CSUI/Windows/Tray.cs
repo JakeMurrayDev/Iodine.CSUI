@@ -17,8 +17,9 @@ namespace Iodine.CSUI;
 /// <remarks>
 /// A tray's menu opens without telling the app, so it can't read item state as it opens, as the menu bar does.
 /// Instead each item's <see cref="NativeMenuItem.Enabled"/>, <see cref="NativeMenuItem.Checked"/> and <see cref="NativeMenuItem.Label"/>
-/// functions run in an effect that updates the entry whenever a signal they read changes. An action item with no
-/// enabled function is enabled while there is a target. On Linux the tray needs a desktop with a StatusNotifier
+/// functions run in an effect that updates the entry whenever a signal they read changes, and a submenu made by a function
+/// (<see cref="NativeMenuItem.Of(string, Func{NativeMenu})"/>) is made again as the signals that function reads change. An action
+/// item with no enabled function is enabled while there is a target. On Linux the tray needs a desktop with a StatusNotifier
 /// host; where there is none, <see cref="Create"/> throws.
 /// </remarks>
 public sealed unsafe partial class Tray : IDisposable
@@ -52,12 +53,14 @@ public sealed unsafe partial class Tray : IDisposable
     readonly SignalWindow? _target;
     readonly List<Entry> _entries = new();
 
-    /// <summary>A native entry and its item. The native entry changes if it has to be made again.</summary>
-    sealed class Entry(IntPtr native, NativeMenuItem item, uint flags)
+    /// <summary>A native entry and its item, in the native menu it is in and with the one it opens. The native entry changes if it has to be made again.</summary>
+    sealed class Entry(IntPtr native, NativeMenuItem item, uint flags, IntPtr menu)
     {
         public IntPtr Native = native;
         public readonly NativeMenuItem Item = item;
         public uint Flags = flags;
+        public readonly IntPtr Menu = menu;
+        public IntPtr Submenu;
     }
 
     Tray(SignalWindow? target)
@@ -214,17 +217,68 @@ public sealed unsafe partial class Tray : IDisposable
                 throw new InvalidOperationException("Iodine: SDL_InsertTrayEntryAt failed: " + SDL_GetError());
             }
 
-            var e = new Entry(entry, item, flags);
+            var e = new Entry(entry, item, flags, menu);
             _entries.Add(e);
             if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
-                Fill(CreateTraySubmenu(entry), item.Submenu!);
+                e.Submenu = CreateTraySubmenu(entry);
+                if (item.MakeSubmenu != null)
+                {
+                    FollowSubmenu(e);
+                }
+                else
+                {
+                    Fill(e.Submenu, item.Submenu!);
+                }
+
                 continue;
             }
+
             SetTrayEntryCallback(entry, &Clicked, GCHandle.ToIntPtr(_self));
             if (item.EnabledWhen != null || item.CheckedWhen != null || item.LabelOf != null)
             {
                 Follow(e);
+            }
+        }
+    }
+
+    /// <summary>Keep a submenu's entries current: an effect that calls the function that makes it and puts its items in place of the last.</summary>
+    void FollowSubmenu(Entry entry) => Reactive.Effect(() =>
+    {
+        var made = entry.Item.SubmenuNow();
+        using var untracked = Reactive.UntrackScope();
+        if (_tray == 0)
+        {
+            return;
+        }
+
+        int count;
+        var list = GetTrayEntries(entry.Submenu, &count);
+        while (count > 0)
+        {
+            RemoveTrayEntry(list[count - 1]);
+            list = GetTrayEntries(entry.Submenu, &count);
+        }
+
+        Forget(entry.Submenu);
+        if (made != null)
+        {
+            Fill(entry.Submenu, made);
+        }
+    });
+
+    /// <summary>Lets go of the entries that were in a native menu, and in those it opened.</summary>
+    void Forget(IntPtr menu)
+    {
+        for (int i = _entries.Count - 1; i >= 0; i--)
+        {
+            if (i < _entries.Count && _entries[i] is var e && e.Menu == menu)
+            {
+                _entries.RemoveAt(i);
+                if (e.Submenu != 0)
+                {
+                    Forget(e.Submenu);
+                }
             }
         }
     }

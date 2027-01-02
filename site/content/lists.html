@@ -56,6 +56,12 @@
 
 <snippet name="show-value"/>
 
+<p>Some content should stay as its value changes: a pane with the details of the selected item, say, which keeps its scroll position and its focus from one item to the next. <code>ShowFollowing</code> builds it once, when there is first a value, and gives the function a memo to read:</p>
+
+<snippet name="show-following"/>
+
+<p>Going from one file to another writes two texts and builds nothing. The memo always has a value, so the content asks about <code>null</code> nowhere. Once there is no value, the memo keeps the last one while the content goes.</p>
+
 <p>Each branch is built when it is shown and freed when it is hidden, with every node and binding made inside it. Like <code>For</code>, <code>Show</code> keeps its place among the node's other children.</p>
 
 <h3>Show or Hidden</h3>
@@ -83,7 +89,21 @@
 
 <snippet name="virtual-use"/>
 
-<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked. <code>ScrollToEnd</code> goes to the end, with whatever the same handler has just added.</p>
+<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked. <code>ScrollToEnd</code> goes to the end.</p>
+
+<p>Both are carried out on the next frame, when the list has its new items. So the handler that changes the items can also scroll to one of them. Here the search is cleared, which brings every line back, and the list goes to one that wasn't shown:</p>
+
+<snippet name="scroll-in-handler"/>
+
+<p>A list that is given other items keeps its offset. That is right for a list that was filtered or read again, but not for one that shows one document and then another. Say what the list shows, and it goes back to its top when that changes:</p>
+
+<snippet name="scroll-start-over"/>
+
+<p>What you ask for in the same change shows instead: an item with <code>ScrollToIndex</code>, or the place the document was left at with <code>ScrollTo</code>. Change the items in the same batch, or empty the list until they have loaded.</p>
+
+<p>A skin's list or table sets the <code>Layout</code> of its list box or table, and that has <code>StartsOverWith</code>, <code>ScrollToIndex</code> and <code>Rendered</code>, the range of items that have rows.</p>
+
+<p>The list can also say what it shows:</p>
 
 <snippet name="virtual-report"/>
 

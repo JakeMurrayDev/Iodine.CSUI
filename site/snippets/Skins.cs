@@ -45,6 +45,16 @@ static class Skins_
         #endregion
     }
 
+    static Node Pane(ListBox<string> box, Func<IReadOnlyList<string>> files)
+    {
+        #region mac-list-pane
+        return Mac.List(box, files, static f => f, static row => Text(() => row.Item), new MacListOptions
+        {
+            Label = "Files", Fills = true, Empty = static () => Text("Drop a file here"),
+        });
+        #endregion
+    }
+
     static Node Menus(Signal<bool> bold, Signal<string> city)
     {
         #region mac-menus
@@ -75,6 +85,20 @@ static class Skins_
         Mac.UseThemes();                         // follows the accent chosen in System Settings
         Mac.UseThemes(MacAccent.Green);          // or one of AppKit's eight, with its own shades
         var sidebar = ProvideTheme(() => Mac.ThemeFor(MacAccent.Graphite, dark: true), () => Div());
+        #endregion
+    }
+
+    static Node About(Action<string> delete)
+    {
+        #region mac-alert-about
+        var deleting = Signal<string?>(null);                       // the file to ask about
+        return Div().Children(
+            Mac.Button("Delete…").OnClick(_ => deleting.Value = "Report.pdf"),
+            Mac.Alert(deleting, file => $"Delete “{file}”?", _ => "You can’t undo this.",
+            [
+                new MacAlertButton<string>("Delete", MacButtonRole.Destructive, delete),
+                new MacAlertButton<string>("Cancel", MacButtonRole.Cancel),
+            ]));
         #endregion
     }
 

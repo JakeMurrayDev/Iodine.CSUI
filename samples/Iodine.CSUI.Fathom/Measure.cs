@@ -91,9 +91,9 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
             foreach (int row in new[] { i + 3, 0 })
             {
                 long chosen = Stopwatch.GetTimestamp();
-                History.PointAt(row);
-                string? hash = History.Selected;
-                while (History.Details.Peek()?.Hash != hash || (History.Files.Files.Count > 0 && (History.Diff.Commit != hash || History.Diff.Read == 0)))
+                string hash = History.Log.HashOf(row);
+                History.GoTo(hash);
+                while (History.Details?.Hash != hash || (History.Files.Files.Count > 0 && (History.Diff.Commit != hash || History.Diff.Read == 0)))
                 {
                     yield return Soon();
                 }
@@ -221,8 +221,8 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
     IEnumerable<bool> Input(VirtualList<int> list, VirtualList<int> moving)
     {
         var (at, beside) = (Middle(list), Middle(moving));
+        History.GoTo(History.Log.HashOf(10));
         list.ScrollToIndex(0);
-        History.PointAt(10);
         ((Node)list).Focus();
         yield return Soon();
         var given = new List<long>(64);

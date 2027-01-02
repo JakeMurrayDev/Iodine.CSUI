@@ -96,6 +96,20 @@ static class LinuxSkin_
         #endregion
     }
 
+    static Node About(Action<string> delete)
+    {
+        #region adw-alert-about
+        var deleting = Signal<string?>(null);                       // the file to ask about
+        return Div().Children(
+            Adw.Button("Delete…").OnClick(_ => deleting.Value = "Report.pdf"),
+            Adw.AlertDialog(deleting, file => $"Delete “{file}”?", _ => "You can’t undo this.",
+            [
+                new AdwResponse<string>("Cancel"),                  // the first is also Escape's
+                new AdwResponse<string>("Delete", delete, AdwButtonStyle.Destructive),
+            ]));
+        #endregion
+    }
+
     static Node Popups(Signal<bool> replacing, Signal<bool> metered)
     {
         #region adw-popups

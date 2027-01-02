@@ -29,9 +29,9 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     readonly IKeyedCollection<TKey> _collection;
     readonly List<int> _at = new();
     readonly Owner _under;
-    LateMemo<int>? _version, _enabled, _changes;
+    LateMemo<int>? _version, _enabled;
     ImmutableArray<TKey> _snapshot = ImmutableArray<TKey>.Empty;
-    int _built, _enabledSelected, _snapshotVersion, _changed;
+    int _built, _enabledSelected, _snapshotVersion;
 
     /// <summary>Initializes a new instance of the <see cref="SelectedKeys{TKey}"/> class.</summary>
     /// <param name="selection">The selection.</param>
@@ -51,9 +51,6 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     }
 
     LateMemo<int> Version => _version ??= new LateMemo<int>(Find, _under);
-
-    /// <summary>Gets a number that is another once the selection or the items have changed, read without subscribing and without finding what is selected.</summary>
-    internal int Changes => (_changes ??= new LateMemo<int>(CountChanges, _under)).Peek();
 
     /// <inheritdoc />
     /// <remarks>It is the number of the collection's items that are selected. Read in a binding, it follows the selection and the
@@ -85,6 +82,28 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     {
         _ = Version.Value;
         return _at[index];
+    }
+
+    /// <summary>The item past a run of selected ones, each next to the other, that an item is in: the one after it, or before it where <paramref name="by"/> is -1.</summary>
+    /// <remarks>The indices are in order, so in a run each is as far from the next as its place here is, and the end of the run is found by halves.</remarks>
+    internal int PastRun(int index, int by)
+    {
+        _ = Version.Value;
+        int at = _at.BinarySearch(index);
+        if (at < 0)
+        {
+            return index + by;
+        }
+
+        int low = by > 0 ? at : 0, high = by > 0 ? _at.Count - 1 : at;
+        while (low < high)
+        {
+            int middle = by > 0 ? (low + high + 1) / 2 : (low + high) / 2;
+            bool runs = _at[middle] - index == middle - at;
+            (low, high) = by > 0 ? runs ? (middle, high) : (low, middle - 1) : runs ? (low, middle) : (middle + 1, high);
+        }
+
+        return _at[low] + by;
     }
 
     /// <summary>Returns the keys as they are now.</summary>
@@ -157,13 +176,6 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
         }
 
         return ++_built;
-    }
-
-    int CountChanges()
-    {
-        _ = _selection.Count;
-        _ = _collection.Count;
-        return ++_changed;
     }
 
     int CountEnabled()

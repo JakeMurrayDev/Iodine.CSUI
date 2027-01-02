@@ -47,6 +47,7 @@ static class Elements
         Div().WFull().HFull();         // 100% of the parent's inner size; SizeFull() does both
         Div().W(Length.Fraction(0.5f)); // half of it
         Div().W(Length.Text(104));     // 104 pixels, or 156 where text is drawn 1.5 times as large
+        Div().W(Length.Characters(80)); // 80 characters of the font it has
         Div().MinW(120).MaxW(480);
         Div().Size(24);                // 24 × 24
         #endregion

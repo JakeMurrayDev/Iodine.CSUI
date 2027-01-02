@@ -44,7 +44,8 @@ static partial class WindowsPage
         return Kit.Section("Selector bars, expanders, lists and tables",
             "A selector bar alone is a radio group: one Tab stop, the arrows choosing. A selected row has a line in the accent " +
             "color at its start. Press Title or Time to sort the table, and its boxes to pick rows. A double click on a title, or " +
-            "F2 on its row, edits it; an empty one is refused.",
+            "F2 on its row, edits it; an empty one is refused. The last list fills its pane: a right press on a song has a menu to take it " +
+            "out, and the list says so once none are left.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Win.SelectorBar(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month"), (Span.Year, "Year")]),
                 Win.SelectorBar(pane, [
@@ -61,7 +62,23 @@ static partial class WindowsPage
                         new WinColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 100, "title", Fills: true) { Editor = TitleEditor },
                         new WinColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 72, "time")
                             { Align = Alignment.End },
-                    ], new WinTableOptions<Song> { Label = "Songs by time", SelectionBoxes = true }).W(300).H(212)))));
+                    ], new WinTableOptions<Song> { Label = "Songs by time", SelectionBoxes = true }).W(300).H(212)),
+                Div().FlexRow().W(440).H(170).Border(1).BorderColor(static t => t.Border).Children(
+                    Div().W(140).P(12).BorderR(1).BorderColor(static t => t.Border).Child(Text("Up next")),
+                    Queue()))));
+
+        static Node Queue()
+        {
+            var queue = Signal<IReadOnlyList<Song>>(Songs);
+            var songs = new ListCollection<Song, int>(() => queue.Value, static x => x.Id, static x => x.Title);
+            var list = new ListBox<int>(songs)
+            {
+                SelectOnRemoval = true,
+                RowMenu = id => new NativeMenu("", NativeMenuItem.Run("Remove from Up next", () => queue.Value = [.. queue.Peek().Where(x => x.Id != id)])),
+            };
+            return Win.ListView(list, songs, static x => Text(x.Title).Flex1().MinW(0).Truncate(),
+                new WinListOptions { Label = "Up next", Fills = true, Empty = static () => Text("Nothing is up next") });
+        }
 
         TableCellEditor TitleEditor(Song song)
         {

@@ -11,11 +11,12 @@ sealed record ReadAgain;
 sealed record CommitStaged;
 sealed record StageChosen;
 sealed record UnstageChosen;
+sealed record StageLines;
 sealed record DiscardChosen;
 sealed record CopyHash;
 
 /// <summary>A place the sidebar leads to, or a heading over some.</summary>
-sealed record Place(string Key, string Title, PlaceKind Kind, Ref? Ref = null, IReadOnlyList<Place>? Children = null);
+sealed record Place(string Key, string Title, PlaceKind Kind, IReadOnlyList<Place>? Children = null);
 
 enum PlaceKind : byte
 {
@@ -30,8 +31,6 @@ enum PlaceKind : byte
 /// <summary>A window's content: the sidebar with the repository's names, and the history or the changes beside it.</summary>
 sealed class RepositoryView
 {
-    const string ChangesKey = "changes", HistoryKey = "history";
-
     readonly Workspace _workspace;
     readonly Signal<float> _sidebar = Signal(210f), _table = Signal(330f), _commitFiles = Signal(340f), _changedFiles = Signal(320f), _unstaged = Signal(260f);
     readonly Tree<Place, string> _tree;
@@ -44,8 +43,7 @@ sealed class RepositoryView
         var items = new TreeCollection<Place, string>(() => places.Value, static p => p.Children, static p => p.Key, static p => p.Title);
         items.Expanded.Add("branches");
         items.Expanded.Add("remotes");
-        var selection = new SelectionModel<string> { OnChange = Go };
-        _tree = new Tree<Place, string>(items, selection);
+        _tree = new Tree<Place, string>(items, workspace.Place);
     }
 
     public static Keymap Keys() => new Keymap()
@@ -56,66 +54,47 @@ sealed class RepositoryView
         .Bind("secondary-enter", new CommitStaged())
         .Bind("secondary-shift-s", new StageChosen())
         .Bind("secondary-shift-u", new UnstageChosen())
+        .Bind("secondary-shift-l", new StageLines())
         .Bind("secondary-backspace", new DiscardChosen())
-        .Bind("secondary-shift-c", new CopyHash())
-        .Bind("secondary-c", new Edit.Copy());
+        .Bind("secondary-shift-c", new CopyHash());
 
-    public Node Build()
+    /// <summary>Builds what the window shows.</summary>
+    /// <param name="window">The window, for its title bar, or <see langword="null"/> in a test.</param>
+    public Node Build(PlatformWindow? window = null)
     {
         var changes = _workspace.Changes;
         var history = _workspace.History;
         history.Follow();
         changes.Follow();
-        Effect(() =>
-        {
-            var page = _workspace.Page.Value;
-            Untrack(() => Mark(page));
-        });
-        // what is said stays while the alert goes away
-        var trouble = Signal(false);
-        var said = Signal("");
-        Effect(() =>
-        {
-            if (_workspace.Problem.Value is { } problem)
-            {
-                said.Value = problem;
-            }
-
-            trouble.Value = _workspace.Problem.Value is not null;
-        });
-        Effect(() =>
-        {
-            if (!trouble.Value)
-            {
-                _workspace.Problem.Value = null;
-            }
-        });
+        // what is chosen on a page that doesn't show isn't meant
+        bool Changing() => _workspace.Page == Page.Changes;
 
         var content = Div().Flex1().MinH(0).FlexCol().Bg(static t => t.Background).Children(
             Bar(),
-            Div().Flex1().MinH(0).FlexCol().Hidden(() => _workspace.Page.Value != Page.History).Child(HistoryView.Build(_workspace, _table, _commitFiles)),
-            Div().Flex1().MinH(0).FlexCol().Hidden(() => _workspace.Page.Value != Page.Changes).Child(ChangesView.Build(_workspace, _changedFiles, _unstaged)));
+            Div().Flex1().MinH(0).FlexCol().Hidden(() => _workspace.Page != Page.History).Child(HistoryView.Build(_workspace, _table, _commitFiles)),
+            Div().Flex1().MinH(0).FlexCol().Hidden(() => _workspace.Page != Page.Changes).Child(ChangesView.Build(_workspace, _changedFiles, _unstaged)));
         return Mac.Root(Div().SizeFull().FlexCol())
-            .OnAction<ShowPage>(to => _workspace.Page.Value = to.Page)
+            .OnAction<ShowPage>(to => _workspace.Show(to.Page))
             .OnAction<FindCommit>(_ => Find())
             .OnAction<ReadAgain>(_ => _workspace.Refresh())
-            .OnAction<CommitStaged>(_ => changes.Commit())
-            .OnAction<StageChosen>(_ => changes.StageChosen())
-            .OnAction<UnstageChosen>(_ => changes.UnstageChosen())
-            .OnAction<DiscardChosen>(_ => changes.AskToDiscard())
-            .OnAction<CopyHash>(_ => _workspace.Copy(Untrack(() => history.Selected)))
+            .OnAction<CommitStaged>(_ => changes.Commit(), () => changes.CanCommit)
+            .OnAction<StageChosen>(_ => changes.StageChosen(), () => Changing() && changes.Unstaged.AllChosen.Count > 0)
+            .OnAction<UnstageChosen>(_ => changes.UnstageChosen(), () => Changing() && changes.Staged.AllChosen.Count > 0)
+            .OnAction<StageLines>(_ => changes.MoveLinesChosen(), () => Changing() && changes.CanMoveLinesChosen)
+            .OnAction<DiscardChosen>(_ => changes.AskToDiscard(), () => Changing() && changes.CanDiscardChosen)
+            .OnAction<CopyHash>(_ => _workspace.Copy(history.Selected), () => history.Selected is not null)
             .Children(
                 Mac.SplitView(
                     Div().Flex1().MinH(0).FlexCol().Bg(static t => t.Surface).Children(
-                        Div().H(52).FlexNone().WindowDrag(),
-                        Mac.Sidebar(_tree, Item).Flex1().H(Length.Auto).MinH(0).Pt(0).Bg(Rgba.Transparent).Label("Repository")),
+                        Mac.TitleBar(window),
+                        Mac.Sidebar(_tree, Item, static p => Icon(p.Kind)).Flex1().H(Length.Auto).MinH(0).Pt(0).Bg(Rgba.Transparent).Label("Repository")),
                     content,
-                    _sidebar, 150, 420, "Sidebar's width"),
-                Mac.Alert(trouble, "Git couldn't do that", () => said.Value, [new MacAlertButton("OK", MacButtonRole.Default)]),
-                Mac.Alert(changes.Asking, "Discard the changes?", () => What(changes.Discarding),
+                    _sidebar, 150, 420, "Sidebar's width", leastOther: Math.Max(ChangesView.LeastWidth, HistoryView.LeastWidth)),
+                Mac.Alert(_workspace.Problem, static _ => "Git couldn't do that", static problem => problem, [new MacAlertButton<string>("OK", MacButtonRole.Default)]),
+                Mac.Alert(changes.Discarding, static _ => "Discard the changes?", What,
                 [
-                    new MacAlertButton("Discard", MacButtonRole.Destructive, changes.Discard),
-                    new MacAlertButton("Cancel", MacButtonRole.Cancel),
+                    new MacAlertButton<IReadOnlyList<FileChange>>("Discard", MacButtonRole.Destructive, changes.Discard),
+                    new MacAlertButton<IReadOnlyList<FileChange>>("Cancel", MacButtonRole.Cancel),
                 ]));
     }
 
@@ -130,12 +109,12 @@ sealed class RepositoryView
         return Mac.Toolbar(
             bar,
             Div().FlexCol().MinW(0).Children(
-                Text(_workspace.Repository.Name).SemiBold().TextSize(15).NoWrap().Truncate(),
+                Text(_workspace.Repository.Name).SemiBold().TextSize(15).Truncate(),
                 Look.Line(() => Where(_workspace)).TextSize(11).TextColor(static t => t.TextMuted)),
             Div().Flex1(),
             Div().Size(16).FlexNone().Child(Mac.Spinner(MacControlSize.Small, "Reading").Hidden(() => !history.Reading.Value && !history.Searching.Value)),
             Mac.ToolbarButton(bar, Icons.Refresh, "Read Again", _workspace.Refresh),
-            _search = Mac.SearchField(history.Query, "Search Commits").W(220).Hidden(() => _workspace.Page.Value != Page.History));
+            _search = Mac.SearchField(history.Query, "Search Commits").W(220).Hidden(() => _workspace.Page != Page.History));
     }
 
     static string Where(Workspace workspace)
@@ -151,7 +130,7 @@ sealed class RepositoryView
             { Head: { } head } => "at " + head[..8],
             _ => "no commits yet",
         };
-        if (workspace.Page.Value == Page.Changes)
+        if (workspace.Page == Page.Changes)
         {
             int changed = workspace.Changes.Count;
             return $"{place} · {(changed == 0 ? "no changes" : changed == 1 ? "1 file changed" : $"{changed:N0} files changed")}";
@@ -165,21 +144,21 @@ sealed class RepositoryView
 
     void Find()
     {
-        _workspace.Page.Value = Page.History;
-        After(TimeSpan.Zero, () => _search.FocusFirst());
+        _workspace.Show(Page.History);
+        _search.Focus();
     }
 
     // ---- the sidebar ----
 
     static IReadOnlyList<Place> PlacesOf(RepositoryState state)
     {
-        List<Place> places = [new(ChangesKey, "Changes", PlaceKind.Changes), new(HistoryKey, "History", PlaceKind.History)];
+        List<Place> places = [new(Workspace.ChangesKey, "Changes", PlaceKind.Changes), new(Workspace.HistoryKey, "History", PlaceKind.History)];
         void Add(string key, string title, PlaceKind kind, RefKind of)
         {
-            Place[] found = [.. state.Refs.Where(r => r.Kind == of).Select(r => new Place(r.FullName, r.Name, kind, r))];
+            Place[] found = [.. state.Refs.Where(r => r.Kind == of).Select(r => new Place(r.FullName, r.Name, kind))];
             if (found.Length > 0)
             {
-                places.Add(new Place(key, title, PlaceKind.Heading, null, found));
+                places.Add(new Place(key, title, PlaceKind.Heading, found));
             }
         }
 
@@ -189,52 +168,23 @@ sealed class RepositoryView
         return places;
     }
 
+    static SvgDocument? Icon(PlaceKind kind) => kind switch
+    {
+        PlaceKind.Changes => Icons.Changes,
+        PlaceKind.History => Icons.History,
+        PlaceKind.Branch => Icons.Branch,
+        PlaceKind.Remote => Icons.Remote,
+        PlaceKind.Tag => Icons.Tag,
+        _ => null,
+    };
+
     Node Item(VirtualRow<Place> row)
     {
-        Node Icon(SvgDocument icon, PlaceKind kind) => Svg(icon).Size(16).FlexNone().Hidden(() => row.Item.Kind != kind);
         bool Current() => row.Item is { Kind: PlaceKind.Branch } p && p.Title == _workspace.State.Value.Branch;
         return Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(6).Children(
-            Icon(Icons.Changes, PlaceKind.Changes),
-            Icon(Icons.History, PlaceKind.History),
-            Icon(Icons.Branch, PlaceKind.Branch),
-            Icon(Icons.Remote, PlaceKind.Remote),
-            Icon(Icons.Tag, PlaceKind.Tag),
             Look.Line(() => row.Item.Title).Flex1(),
             Text("✓").FlexNone().Label("Checked out").Hidden(() => !Current()),
             Text(b => b.Append(_workspace.Changes.Count, "N0")).FlexNone().TextSize(11).Opacity(0.7f)
                 .Hidden(() => row.Item.Kind != PlaceKind.Changes || _workspace.Changes.Count == 0));
-    }
-
-    /// <summary>Follows what is chosen in the sidebar. A heading can't be.</summary>
-    void Go(ReadOnlySpan<string> keys, ref ChangeDetails details)
-    {
-        if (details.Reason == ChangeReason.None || keys.Length == 0)
-        {
-            return;
-        }
-
-        int i = _tree.Items.IndexOf(keys[0]);
-        if (i < 0 || _tree.Items.ItemAt(i) is not { Kind: not PlaceKind.Heading } place)
-        {
-            details.Cancel();
-            return;
-        }
-
-        _workspace.Page.Value = place.Kind == PlaceKind.Changes ? Page.Changes : Page.History;
-        if (place.Ref is { } name)
-        {
-            _workspace.History.GoTo(name.Hash);
-        }
-    }
-
-    /// <summary>Marks the page shown, unless a name on it is chosen.</summary>
-    void Mark(Page page)
-    {
-        bool onChanges = _tree.Selection.IsSelected(ChangesKey);
-        if (page == Page.Changes ? !onChanges : onChanges || _tree.Selection.IsEmpty)
-        {
-            var details = new ChangeDetails(ChangeReason.None);
-            _tree.Selection.Set([page == Page.Changes ? ChangesKey : HistoryKey], ref details);
-        }
     }
 }

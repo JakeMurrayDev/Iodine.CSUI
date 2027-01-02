@@ -354,6 +354,92 @@ public interface IListLayout
     /// <param name="align">Where in the view it goes.</param>
     /// <param name="animate">Whether the view glides there.</param>
     void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false);
+
+    /// <summary>Gets the first item that has a row now, and one past the last: what shows, with what is kept ready on either side.</summary>
+    /// <value>The range of items with rows. A layout that makes a row for every item keeps the default, all of them.</value>
+    /// <remarks>It isn't a signal: read it in a handler of the view's scroll, as to load more items once the end is near.</remarks>
+    (int First, int End) Rendered => (0, Count);
+
+    /// <summary>Goes back to the start, as another thing shows in the list from now on: a document opened in place of another.</summary>
+    /// <remarks>
+    /// A list keeps its offset when its items change, even where every one is another, as it can't tell another document from a
+    /// change to the same one. <see cref="VirtualList{T}.StartsOverWith"/> calls this by itself as the thing shown changes. To
+    /// go back to the top of the same items, use <see cref="ScrollToIndex"/>.
+    /// </remarks>
+    void StartOver() => ScrollToIndex(0, ScrollAlign.Start);
+}
+
+/// <summary>Provides what every <see cref="IListLayout"/> does with the signals of an app.</summary>
+public static class ListLayoutExtensions
+{
+    /// <summary>Has a list start over, at its top, when what it shows is another thing: another document, folder or conversation.</summary>
+    /// <typeparam name="TSubject">The type of what tells one thing from another.</typeparam>
+    /// <param name="layout">The list: the <see cref="SelectableList{TKey}.Layout"/> that a skin's list or table set, say.</param>
+    /// <param name="subject">Says what the list shows, read as a signal: the document, or its name or key.</param>
+    /// <returns>The list, for chaining.</returns>
+    /// <remarks>It does what <see cref="VirtualList{T}.StartsOverWith"/> does. A layout of an app's own is told to <see cref="IListLayout.StartOver"/>.</remarks>
+    public static IListLayout StartsOverWith<TSubject>(this IListLayout layout, Func<TSubject> subject)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(subject);
+        var follower = new ListSubject<TSubject>(layout, subject);
+        if (layout is IVirtualList list)
+        {
+            list.Subject = follower;
+        }
+
+        Reactive.Bind(follower, subject, static (f, now) => f.Follow(now));
+        return layout;
+    }
+}
+
+/// <summary>What a list shows, by which it starts over.</summary>
+internal abstract class ListSubject
+{
+    /// <summary>The <see cref="Graph.Flushes"/> the list was last sent somewhere in, which tells whether that is part of a change or came before it.</summary>
+    public int Asked = -1;
+
+    /// <summary>Whether that was to a place, by <see cref="Node.ScrollTo"/>, rather than to an item.</summary>
+    public bool ToPlace;
+
+    /// <summary>Starts the list over if it has another subject by now and the effect that follows it hasn't run yet.</summary>
+    public abstract void Look();
+}
+
+internal sealed class ListSubject<TSubject>(IListLayout layout, Func<TSubject> subject) : ListSubject
+{
+    TSubject _last = default!;
+    bool _has;
+
+    public override void Look()
+    {
+        if (_has)
+        {
+            using (Reactive.UntrackScope())
+            {
+                Follow(subject());
+            }
+        }
+    }
+
+    public void Follow(TSubject now)
+    {
+        bool another = _has && !EqualityComparer<TSubject>.Default.Equals(_last, now);
+        (_last, _has) = (now, true);
+        if (!another)
+        {
+            return;
+        }
+
+        if (layout is IVirtualList list)
+        {
+            list.StartOver(keepsAsked: true);
+        }
+        else
+        {
+            layout.StartOver();
+        }
+    }
 }
 
 /// <summary>What a window asks of each virtual list it holds, once a frame.</summary>
@@ -395,6 +481,21 @@ internal interface IVirtualList
 
     /// <summary>Which item a row shows, by the row's node, or -1 if the list has no such row now.</summary>
     int ItemOf(int row);
+
+    /// <summary>What the list shows, if it starts over by that.</summary>
+    ListSubject? Subject { set; }
+
+    /// <summary>Whether the list has gone back to its start, to show another thing, since it last made rows.</summary>
+    bool StartedOver { get; }
+
+    /// <summary>How often the list has gone back to its start, to show another thing.</summary>
+    int Starts { get; }
+
+    /// <summary>Whether the next frame puts the list at a place of its own: what the app sent it to, or the start of another thing. An item that only takes focus isn't shown instead.</summary>
+    bool IsSent { get; }
+
+    /// <summary>Goes back to the start, or to the item asked for in the same change if <paramref name="keepsAsked"/>.</summary>
+    void StartOver(bool keepsAsked);
 }
 
 /// <summary>
@@ -410,7 +511,8 @@ internal interface IVirtualList
 /// stays still. A list whose rows are all <c>rowHeight</c> tall keeps no heights at all.</para>
 /// <para>What is on screen stays still too when items come or go above it: the view follows the first item it shows, and the
 /// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
-/// top shows. Items are told apart by equality.</para>
+/// top shows. Items are told apart by equality. Given other items altogether, the list keeps its offset: say with
+/// <see cref="StartsOverWith"/> what it shows, and it starts at the top of each thing.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>), and space its
 /// rows with <c>.Gap(…)</c>. With a greatest height alone (<c>.MaxH(…)</c>) it is as tall as its rows need, up to that.</para>
 /// <para>Give it columns, with <c>.GridColsFill(160)</c> or <c>.GridCols(3)</c>, and it is a grid of cards that makes only
@@ -419,7 +521,7 @@ internal interface IVirtualList
 /// dense placement change nothing, and a list that runs sideways can't have columns.</para>
 /// <para>A list that is to scroll across its rows too, as one of code that doesn't wrap, says so with
 /// <c>.OverflowScroll()</c>. Its content is then as wide as the widest row laid out so far, and every row that stretches is as
-/// wide as that. Rows that go make it narrower, and a list given other items starts over.</para>
+/// wide as that. Rows that go make it narrower, and a list given other items finds it anew.</para>
 /// <para>A <see cref="Orientation.Horizontal"/> list runs its items the way the tree reads and scrolls sideways; all of the
 /// above holds with widths for heights.</para>
 /// <para>A row with focus on it or inside it is kept when it scrolls out of view, where its item lies, and drawn
@@ -447,7 +549,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     readonly record struct Place(int Index, double Into);
 
     /// <summary>A node in a row, and how far past the row's start it is.</summary>
-    readonly record struct Mark(Node Node, float At);
+    readonly record struct Mark(int Id, int Gen, float At);
 
     /// <summary>
     /// What shows first in the row at the top of the view, as it was before a layout. If some of it goes, the rest still
@@ -550,6 +652,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>The array the heights were last kept in, for the next ones: a list whose count or columns keep changing makes no new one.</summary>
     double[]? _heightsMade;
     (int Index, ScrollAlign Align, bool Animate)? _request;
+    ListSubject? _subject;
+
+    /// <summary>Whether the list has gone back to its start, to show another thing, and has made no rows of it yet, as while its items load.</summary>
+    bool _startedOver;
+    int _starts;
 
     VirtualList(float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
     {
@@ -625,8 +732,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <remarks>It follows the list's width from the first frame that lays the list out.</remarks>
     public int Columns => _columns;
 
-    /// <summary>Gets the first item that has a row now, and one past the last.</summary>
-    /// <value>The range of items with rows.</value>
+    /// <inheritdoc />
     public (int First, int End) Rendered => (_first, _first + _active.Count);
 
     int IVirtualList.ItemCount => _count;
@@ -703,6 +809,27 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return this;
     }
 
+    /// <summary>Has the list start over, at its top, when what it shows is another thing: another document, folder or conversation.</summary>
+    /// <typeparam name="TSubject">The type of what tells one thing from another.</typeparam>
+    /// <param name="subject">Says what the list shows, read as a signal: the document, or its name or key.</param>
+    /// <returns>The list, for chaining.</returns>
+    /// <remarks>
+    /// <para>The list starts over, as by <see cref="StartOver()"/>, each time <paramref name="subject"/> gives a value that isn't equal
+    /// to the last one. More items of the same thing, or fewer, leave it where it is, as does its first value.</para>
+    /// <para>What is asked for in the change that brings the other thing shows instead, whether before the change or after it: an
+    /// item, with <see cref="ScrollToIndex"/>, as when a document opens at a line, or a place, with <see cref="Node.ScrollTo"/>, as
+    /// when it opens where it was left. Setting <see cref="Node.ScrollOffset"/> doesn't ask for a place, and is lost. With focus in
+    /// the list, its current item is another one then, and stays out of view if it isn't in the place that shows.</para>
+    /// <para>Change the items in the same batch. Where they load first, empty the list until they come: with the last thing's items
+    /// still in it, a selectable list would take what comes for a change to those, and go to the item in the place of the one that
+    /// had focus.</para>
+    /// </remarks>
+    public VirtualList<T> StartsOverWith<TSubject>(Func<TSubject> subject)
+    {
+        ListLayoutExtensions.StartsOverWith(this, subject);
+        return this;
+    }
+
     /// <summary>Says how much room every row needs across the list, for a list that scrolls that way too and whose rows are all as wide, as a table's are.</summary>
     /// <param name="size">The least width of a row with its margins, in pixels, read as a signal: the height where the list runs sideways.</param>
     /// <returns>The list, for chaining.</returns>
@@ -728,9 +855,73 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false)
     {
         _request = (index, align, animate);
+        NoteAsked(toPlace: false);
+
         _node.Store.FindWindow(_node.Id)?.PlaceAsked(_node, default, animate: false);
         _node.Store.InvalidatePaint(_node.Id);
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// It goes back to the start of both of the ways it scrolls, at once, and one that stays at its end (<see cref="StayAtEnd"/>) to
+    /// its end. A scroll under way stops, and the sizes its rows were measured at are forgotten with the items they were of.
+    /// </remarks>
+    public void StartOver() => StartOver(keepsAsked: false);
+
+    void StartOver(bool keepsAsked)
+    {
+        if (!_node.IsAlive)
+        {
+            return;
+        }
+
+        bool asked = keepsAsked && _subject?.Asked == _node.Store.Graph.Flushes, toPlace = asked && _subject!.ToPlace;
+        (int, ScrollAlign, bool)? to = asked && _request is not null ? _request
+            : _staysAtEnd && !toPlace ? (int.MaxValue, ScrollAlign.End, false) : null;
+        if (!toPlace)
+        {
+            _node.ScrollTo(default);
+            if (_subject is { } subject)
+            {
+                (subject.Asked, subject.ToPlace) = (asked ? _node.Store.Graph.Flushes : -1, false);
+            }
+        }
+
+        (_request, _pinned, _landing, _heights) = (to, null, null, null);
+        (_atEnd, _settled, _stale, _startedOver) = (false, false, true, true);
+        _starts++;
+        if (_told < 0 && _extent != 0)
+        {
+            SetExtent(0);
+        }
+
+        _node.Store.Tree.MarkDirty(_node.Id);
+    }
+
+    void NoteAsked(bool toPlace)
+    {
+        if (_subject is { } subject)
+        {
+            (subject.Asked, subject.ToPlace) = (_node.Store.Graph.Flushes, toPlace);
+        }
+    }
+
+    void IVirtualList.StartOver(bool keepsAsked) => StartOver(keepsAsked);
+
+    bool IVirtualList.IsSent => _request is not null || ((IVirtualList)this).StartedOver;
+
+    ListSubject? IVirtualList.Subject { set => _subject = value; }
+
+    bool IVirtualList.StartedOver
+    {
+        get
+        {
+            _subject?.Look();
+            return _startedOver;
+        }
+    }
+
+    int IVirtualList.Starts => _starts;
 
     /// <inheritdoc />
     /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
@@ -746,6 +937,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     void SetItems(IReadOnlyList<T> items)
     {
+        _subject?.Look();
         LookForEnd();
         _settled = false;
         var (seen, by) = Follow(items);
@@ -868,7 +1060,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         const int Tries = 3, Farthest = 10_000;
         double y = _active.Count == 0 || !_node.IsAlive ? 0 : Along(_node.Store.ScrollOf(_node.Id));
-        if ((y <= 0 && !_staysAtEnd) || _active.Count == 0 || _count == 0 || items.Count == 0)
+        if ((y <= 0 && !_staysAtEnd) || _startedOver || _active.Count == 0 || _count == 0 || items.Count == 0)
         {
             return (-1, 0);
         }
@@ -1015,7 +1207,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 }
                 else if (start >= top)
                 {
-                    _marks[_markCount++] = new Mark(_node.Store.NodeOf(c), start);
+                    _marks[_markCount++] = new Mark(c, _node.Store.NodeOf(c).Gen, start);
                 }
             }
         }
@@ -1033,7 +1225,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         for (int k = 0; k < _markCount; k++)
         {
             float at = 0;
-            int n = _marks[k].Node.IsAlive ? _marks[k].Node.Id : 0;
+            int n = tree.IsLive(_marks[k].Id, _marks[k].Gen) ? _marks[k].Id : 0;
             while (n != 0 && n != slot.Node.Id && !tree.StyleOf(n).Hidden)
             {
                 int parent = tree.Parent(n);
@@ -1640,7 +1832,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return false;
         }
 
-        _stale = false;
+        (_stale, _startedOver) = (false, _startedOver && _count == 0);
         if (!_settled)
         {
             (from, to) = Widened(from, to);
@@ -2051,12 +2243,26 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
     }
 
-    void IVirtualList.DropRequest() => _request = null;
+    void IVirtualList.DropRequest()
+    {
+        _request = null;
+        NoteAsked(toPlace: true);
+    }
 
     (Point To, bool Animate)? IVirtualList.TakeRequest(Point from)
     {
         float view = Viewport();
-        if (_request is not { } r || view <= 0)
+        if (view <= 0)
+        {
+            return null;
+        }
+
+        if (_subject is { } subject)
+        {
+            subject.Asked = -1;
+        }
+
+        if (_request is not { } r)
         {
             return null;
         }

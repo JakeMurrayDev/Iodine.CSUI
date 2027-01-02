@@ -705,10 +705,10 @@ public sealed partial class Popup
             to = ActiveNow?.Node ?? default;
             if (!CanTakeFocus(to) && FocusBackToPrevious)
             {
-                to = _focusBefore;
+                to = _before.Returns;
             }
         }
-        _focusBefore = default;
+        _before.Clear();
         if (!CanTakeFocus(to))
         {
             to = FocusAfterTriggerGone();

@@ -358,6 +358,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <li><b>States.</b> The highlighted item holds <code>Highlighted</code>, a checked item <code>Checked</code>, and the parts <code>Open</code>, <code>Starting</code>, <code>Ending</code> and <code>Instant</code> as a popup's do. <code>IsHighlighted(key)</code>, <code>Open</code>, <code>Reason</code> and <code>Placement</code> read as signals.</li>
 </ul>
 
+<p>An item may carry an <a href="services.html">action</a>: <code>menu.ActionItem(node, key, action)</code> dispatches it, and is disabled while nothing handles it. <code>menu.BindingFor(action)</code> gives the keys the window's keymap has for it, for the item to show. The action goes from where the user was before the menu took focus. <code>NativeMenuItems</code> makes the items of a <a href="shell.html#menus"><code>NativeMenu</code></a> those of a drawn menu, so that you write them once for the menu bar, the system's menus and your own.</p>
+
 <h2>Submenus</h2>
 
 <snippet name="submenu"/>
@@ -373,6 +375,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <snippet name="context-menu"/>
 
 <p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>PlatformConventions.ContextMenuOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
+
+<p>This menu is drawn in the window, in your app's own look. For one the system draws, use <a href="shell.html#context-menus"><code>NativeContextMenu</code></a>. For the rows of a list, set <code>RowMenu</code> on the list: see <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</p>
 
 <h2>Menubars</h2>
 

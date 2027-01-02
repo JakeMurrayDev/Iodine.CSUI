@@ -49,3 +49,8 @@ Iodine.Headless.CSUI.Table`1+Goal::PrintMembers box !0
 
 # A null check of a value whose type is constrained to a class. Boxing a reference gives the reference itself.
 Iodine.CSUI.NodeExtensions+<>c__DisplayClass*`*::<ShowFollowing>b__* box !0
+
+# An action of a type constrained to a class, given where any action is taken. Boxing a reference gives the reference itself.
+Iodine.CSUI.Skins.Linux.Adw::MenuActionItem box !!1
+Iodine.CSUI.Skins.Mac.Mac::MenuActionItem box !!1
+Iodine.CSUI.Skins.Windows.Win::ActionMenuFlyoutItem box !!1

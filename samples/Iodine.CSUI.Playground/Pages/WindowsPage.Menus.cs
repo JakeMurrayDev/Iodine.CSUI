@@ -37,6 +37,7 @@ static partial class WindowsPage
         var textSize = Signal("normal");
         var city = Signal("");
         var found = Signal("");
+        var pinned = Signal(false);
         var said = Signal("Nothing chosen yet");
         Node Share()
         {
@@ -89,10 +90,15 @@ static partial class WindowsPage
                 ]);
         }, onAction: (k, _) => said.Value = "Board › " + k);
 
+        Node Note() => Win.ContextMenu(Div().H(60).Rounded(8).Border(1).BorderColor(static t => t.Border).FlexRow().ItemsCenter().JustifyCenter()
+            .Label("Note").Focusable().Child(Text(() => pinned.Value ? "Right-click the pinned note" : "Right-click the note").TextColor(static t => t.TextMuted)),
+            () => NoteMenu.Of(pinned, said));
+
         return Kit.Section("Combo boxes and menus",
             "A combo box opens its list over itself, the chosen item over the box's text. The Edit menu has shortcuts, two " +
             "items with check marks, a group of which one is chosen, a submenu and a disabled item. Right-click the board for " +
-            "its context menu, whose items have icons.",
+            "its context menu, whose items have icons. The note's menu is a NativeMenu, as the menu bar takes: its keys come " +
+            "from the keymap.",
             Both(() =>
             {
                 var sizes = Titled(Sizes);
@@ -103,6 +109,7 @@ static partial class WindowsPage
                         Win.EditableComboBox(Titled(Cities), city, "City", "City").W(170)),
                     Row(Edit(), Win.AutoSuggestBox(Titled(Cities), found, "Find a city")),
                     Board(),
+                    Note(),
                     Text(() => $"{said.Value} · bold {(bold.Value ? "on" : "off")} · italic {(italic.Value ? "on" : "off")} · size {textSize.Value} · city “{city.Value}”")
                         .TextColor(static t => t.TextMuted));
             }));

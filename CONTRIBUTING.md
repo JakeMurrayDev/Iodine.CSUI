@@ -51,6 +51,7 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 - **Steady interaction frames allocate nothing.** The allocation gate measures it in Release, and the components and skins benchmarks check it with `--alloc-check`: CI runs them under JIT on macOS, against budgets that hold under Native AOT too, and a change that adds to what building a part allocates must keep it within them.
 - **A defect gets a guard.** Whatever went wrong gets a test, an analyzer rule or a banned API that would have caught it.
 - **README examples are compiled code.** Each C# block in the README quotes a `#region` in `site/snippets` or [ReadmeTests.cs](tests/Iodine.CSUI.Tests/Samples/ReadmeTests.cs) exactly, named by the `<!-- region: … -->` line above it.
+- **Guide examples are compiled code too.** They are `#region`s in `site/snippets`, or in [GuideExamples.cs](tests/Iodine.CSUI.Tests/Samples/GuideExamples.cs) when a test runs them.
 
 ## Releasing
 

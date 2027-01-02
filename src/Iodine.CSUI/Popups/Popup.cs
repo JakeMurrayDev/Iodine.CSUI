@@ -41,7 +41,8 @@ public sealed partial class Popup : IFreeWatcher
     bool _focusWanted, _followed, _anchorSeen;
     Signal<bool>? _anchorLost;
     Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
-    Node _focusBefore, _watched;
+    readonly FocusMemory _before = new();
+    Node _watched;
 
     static readonly Context<Popup?> ParentDialog = new(null), Innermost = new(null);
     Popup? _parent, _nestedFrom;
@@ -503,8 +504,9 @@ public sealed partial class Popup : IFreeWatcher
     public Node Host => _host;
 
     /// <summary>Gets what held focus as the popup opened.</summary>
-    /// <value>The node, or <see langword="default"/> for none.</value>
-    public Node FocusBefore => _focusBefore;
+    /// <value>The node, or <see langword="default"/> for none. In a list's row it is the item that held focus: the row that shows it now,
+    /// the list while none does, or <see langword="default"/> once it has gone.</value>
+    public Node FocusBefore => _before.Node;
 
     /// <summary>Gets the surface part, while it is built.</summary>
     /// <value>The surface's node, or <see langword="default"/> when it isn't built.</value>
@@ -762,7 +764,7 @@ public sealed partial class Popup : IFreeWatcher
                 if (!was)
                 {
                     _openMethod = d.Pointer;
-                    _focusBefore = _host.IsAlive ? _host.FocusedInWindow() : default;
+                    _before.Note(_host.IsAlive ? _host.FocusedInWindow() : default);
                 }
             }
             _instant.Value = fromGroup ? PopupInstant.Delay : NextInstant(open, in d);

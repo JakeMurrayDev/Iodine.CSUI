@@ -63,6 +63,12 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 - **`Signal<T>`** is a value cell. Reading `.Value` inside a computation subscribes that computation to it.
 - **`Memo<T>`** is a cached, lazily evaluated derived value.
 - **`Effect`** runs a side effect.
+- **`Watch(source, action)`** is an effect that follows its source, a signal or a function, and nothing that its action reads. An effect that opens what is chosen follows every signal the opening reads too, unless its body is wrapped in `Untrack`, and a forgotten one shows only as work done too often.
+  - It runs at once, then at each change, as `Effect` and a binding do. An action that waited for the first change would leave the first value to a second call, which is easy to forget.
+  - An equal value written to a signal tells nobody, so nothing runs. A function's action runs whenever something the function read changed, for an equal result too, as an effect does. To skip those, watch a memo: `Watch(() => words.Value, Search)`. Comparing here would keep the last value alive, would miss one changed in place, and would have to put off the cleanup until the source had run: a timer the last run made would otherwise be cancelled for an equal value, with no run to make it again.
+  - What the action makes belongs to the watch, and goes before the next run. So `Watch(query, q => After(rest, () => Search(q)))` searches once the query has rested, and a task it spawns is cancelled by the next value.
+  - An error goes where an effect's goes, and the action runs again at the next change. A source that throws runs no action.
+  - It takes the records of the one effect it is, and keeps the source and the action in them. Running again allocates nothing, where `Effect` with `Untrack` makes a 32-byte closure each time to hand the value on.
 - **Propagation** is push-pull with three colours.
   - A write marks direct observers *dirty* and everything further downstream *check*.
   - Effects then pull. A *check* node first brings its sources up to date and re-runs only if one of them actually changed.
@@ -93,7 +99,7 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
   - A cleanup that throws stops nothing. The rest of the teardown runs, and then the error comes out of the dispose, or an `AggregateException` if several threw. One that throws before a computation runs again counts as that run's error: it goes to the boundary, or out of the write, and the computation runs on the next change.
   - A builder that throws takes back what it made. A list's map, a branch, a boundary's content, a suspense's content, `Root` and a window's root function all build in one step (`UiStore.Build`): what they made is disposed and freed, and the error goes on. A list keeps the rows it had, and a branch shows nothing until its condition changes again.
 - **Threads.** A signal belongs to the thread whose computations first read it. Writing it on another thread, or reading it in a computation there, throws: post the write with `Dispatcher.Post`. Reading it outside a computation works anywhere, and makes no graph on that thread. An owner, effect or memo used on a thread with no UI throws too. A pool thread an `await` resumed on is the usual way to get there.
-- **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.CSUI.UI` needs nothing else.
+- **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Watch`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.CSUI.UI` needs nothing else.
 - **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000. **`SetSelector<TKey>`** does the same for a set of keys (an `ImmutableArray<TKey>`): `Contains(id)` subscribes to one key, and a new set re-runs the effects of the keys that came or went.
 - **`For(each, map)`** reconciles a keyed list:
   - It skips the common prefix and suffix and matches the middle by key.

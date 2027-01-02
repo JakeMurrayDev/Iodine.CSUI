@@ -44,6 +44,29 @@ sealed record FileChange(string Path, string? OldPath, ChangeKind Kind)
     public string Name => Path[(Path.LastIndexOf('/') + 1)..];
 
     public string Folder => Path.LastIndexOf('/') is >= 0 and var slash ? Path[..slash] : "";
+
+    /// <summary>
+    /// Whether the name stays in the repository. Git checks out no other, but lists what an index made by hand has in it, and on
+    /// Windows a name such as <c>\\server\share</c> would have the system sign in to that server.
+    /// </summary>
+    public bool IsInside(bool onWindows)
+    {
+        if (onWindows && Path.AsSpan().ContainsAny('\\', ':'))
+        {
+            return false;
+        }
+
+        // a folder's name ends in a slash
+        foreach (var part in Path.AsSpan().TrimEnd('/').Split('/'))
+        {
+            if (Path.AsSpan()[part] is "" or "." or "..")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 /// <summary>What the working copy holds that the last commit doesn't.</summary>

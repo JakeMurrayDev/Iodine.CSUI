@@ -142,13 +142,7 @@ public sealed partial class TrackerApp
     {
         var draft = Drafts.For(issue);
         var field = Look.Field(TextField(draft.Title)).WFull().MinH(26).Label("Title of " + issue.Key);
-        After(TimeSpan.Zero, () =>
-        {
-            if (field.IsAlive)
-            {
-                field.Focus();
-            }
-        });
+        field.Focus();
         return field.OnKeyDown(k =>
         {
             if (k.Key == Key.Enter)
