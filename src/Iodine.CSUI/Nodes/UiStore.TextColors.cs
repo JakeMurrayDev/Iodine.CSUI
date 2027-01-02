@@ -120,6 +120,20 @@ internal sealed partial class UiStore
         return count;
     }
 
+    /// <summary>Whether some part of a text has characters in colours of their own.</summary>
+    bool HasColors(InlineText inline)
+    {
+        foreach (ref readonly var part in inline.Parts.AsSpan(0, inline.PartCount))
+        {
+            if (!part.Drawn && Runs[Tree.Payload(part.Id)].Rich < 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// The same for a text made of parts, some with colours: each part's characters paint as the part does, and those with a
     /// colour in that, as faint as the part is.

@@ -328,6 +328,7 @@ public sealed class ColoredTextTests
     public void Text_without_colors_keeps_what_it_kept_before()
     {
         Unsafe.SizeOf<TextRun>().Should().Be(88);
+        Allocation.Steady(static _ => GC.KeepAlive(new InlineText(null!)), warmUp: 100, steps: 10).Should().Be(10 * 1544, "a paragraph of parts has no field for colours");
         Node plain = default, colored = default;
         Show(() => Div().Children(plain = Text(static t => t.Append("sixteen letters!")), colored = Text(static t => t.Append("sixteen letters!", Red))), _ =>
         {

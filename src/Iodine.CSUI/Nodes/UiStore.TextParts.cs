@@ -278,7 +278,6 @@ internal sealed partial class UiStore
                 else
                 {
                     ScratchAppend(Arena.Chars.AsSpan(text.Offset, text.Length));
-                    inline.Colored |= text.Rich < 0;
                 }
 
                 inline.Close(part, _scratchLength - start, text.Rich <= 0);

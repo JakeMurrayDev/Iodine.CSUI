@@ -590,7 +590,7 @@ internal sealed partial class UiStore
 
             ReadOnlySpan<int> starts = rich.Starts.AsSpan(0, rich.Count), numbers = rich.Formats.AsSpan(0, rich.Count);
             var paints = rich.Paints(ts);
-            if (rich is InlineText { Colored: true } inline)
+            if (rich is InlineText inline && HasColors(inline))
             {
                 int count = PaintsOf(inline, paints);
                 starts = _paintStarts.AsSpan(0, count);
