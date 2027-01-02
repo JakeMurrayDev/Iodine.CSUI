@@ -93,14 +93,18 @@ public static partial class Mac
     /// <param name="message">A function that gives what the alert says under its title, read as a signal.</param>
     /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<MacAlertButton> buttons) =>
-        Alert(open, _ => Text(title), alert => Text(alert.WhileOpen(message)), buttons.ToArray());
+    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<MacAlertButton> buttons)
+    {
+        Func<string>? said = null;
+        return Alert(open, _ => Text(title), alert => Text(said ??= alert.WhileOpen(message)), buttons.ToArray());
+    }
 
     /// <summary>Builds an alert that is open while there is something for it to be about, such as an error or the files to delete.</summary>
     /// <remarks>
     /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the alert, and the signal is cleared
-    /// as the alert closes, once its button has done what it does. Clearing the signal closes the alert. As it closes, the
-    /// alert keeps the words it had.</para>
+    /// as the alert closes, just before its button does what it does with the value. Clearing the signal closes the alert. As
+    /// it closes, the alert keeps the words it had. Where a button sets a value, as one that tries again and fails does, the
+    /// alert stays open with that, even if it equals the one before.</para>
     /// <code>
     /// Mac.Alert(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
     ///     new("Discard", MacButtonRole.Destructive, files =&gt; repository.Discard(files)),
@@ -132,10 +136,12 @@ public static partial class Mac
         for (int i = 0; i < answers.Length; i++)
         {
             var (name, role, pressed) = buttons[i];
-            answers[i] = new(name, role, pressed is null ? null : () => pressed(about.Value));
+            answers[i] = new(name, role, pressed is null ? null : () => about.Answer(pressed));
         }
 
-        return Alert(about.Open, alert => Text(alert.WhileOpen(() => title(about.Value))), alert => Text(alert.WhileOpen(() => message(about.Value))), answers);
+        Func<string>? named = null, said = null;
+        return Alert(about.Open, alert => Text(named ??= alert.WhileOpen(() => title(about.Value))),
+            alert => Text(said ??= alert.WhileOpen(() => message(about.Value))), answers);
     }
 
     static Node Alert(Signal<bool> open, Func<HL.AlertDialog, Node> title, Func<HL.AlertDialog, Node> message, MacAlertButton[] answers)

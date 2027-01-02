@@ -156,6 +156,56 @@ public class SkinAlertTests
 
     [Theory]
     [MemberData(nameof(Skins))]
+    public void A_button_that_ends_in_an_equal_value_leaves_the_alert_open_with_it(string skin) => TestWindow.Run(() =>
+    {
+        var about = Signal<Trouble?>(null);
+        int tries = 0;
+        using var w = Window(() => s_skins[skin].About(about, asked =>
+        {
+            about.Value = tries++ switch
+            {
+                0 => asked,
+                1 => new("No disk", "There is none."),
+                _ => null,
+            };
+        }, static _ => { }));
+        about.Value = new("No disk", "There is none.");
+        w.Draw().Advance(s_settled);
+        for (int i = 1; i <= 2; i++)
+        {
+            w.Click(w.Get(Role.Button, "Again")).Draw().Advance(s_settled).Draw();
+            tries.Should().Be(i);
+            about.Value.Should().Be(new Trouble("No disk", "There is none."));
+            Shows(w, "No disk").Should().BeTrue("it failed again, in the same way");
+        }
+
+        w.Click(w.Get(Role.Button, "Again")).Draw().Advance(s_settled).Draw();
+        about.Value.Should().BeNull();
+        Shows(w, "No disk").Should().BeFalse();
+    });
+
+    [Theory]
+    [MemberData(nameof(Skins))]
+    public void An_alert_whose_button_takes_its_page_away_does_not_open_as_the_page_comes_back(string skin) => TestWindow.Run(() =>
+    {
+        var about = Signal<Trouble?>(null);
+        var page = Signal(true);
+        using var w = new TestWindow(() => Div().SizeFull().Show(() => page.Value, () => s_skins[skin].About(about, _ => page.Value = false, _ => page.Value = false)));
+        foreach (bool escape in new[] { false, true })
+        {
+            about.Value = new("No disk", "There is none.");
+            w.Draw().Advance(s_settled);
+            _ = escape ? w.Key(Key.Escape) : w.Click(w.Get(Role.Button, "Again"));
+            w.Draw().Advance(s_settled);
+            about.Value.Should().BeNull();
+            page.Value = true;
+            w.Draw().Advance(s_settled);
+            Shows(w, "No disk").Should().BeFalse("it was answered");
+        }
+    });
+
+    [Theory]
+    [MemberData(nameof(Skins))]
     public void An_alert_can_be_about_a_struct_even_its_default(string skin) => TestWindow.Run(() =>
     {
         var about = Signal<Count?>(null);
@@ -172,6 +222,55 @@ public class SkinAlertTests
         }
 
         heard.Should().Equal(new Count(0), new Count(3));
+    });
+
+    [Theory]
+    [MemberData(nameof(Skins))]
+    public void A_button_that_throws_ends_as_it_does_in_an_alert_with_a_flag(string skin) => TestWindow.Run(() =>
+    {
+        var about = Signal<Trouble?>(new("No disk", "There is none."));
+        bool fails = true;
+        using var w = Window(() => s_skins[skin].About(about, _ =>
+        {
+            if (fails)
+            {
+                throw new InvalidOperationException("Broken");
+            }
+        }, static _ => { }));
+        w.Draw().Advance(s_settled);
+        FluentActions.Invoking(() => w.Click(w.Get(Role.Button, "Again")).Draw().Advance(s_settled)).Should().Throw<InvalidOperationException>().WithMessage("Broken");
+        w.Draw().Advance(s_settled).Draw();
+        bool stays = skin == "Win";
+        Shows(w, "No disk").Should().Be(stays);
+        (about.Value is not null).Should().Be(stays);
+        fails = false;
+        about.Value = new("No disk", "There is none.");
+        w.Draw().Advance(s_settled);
+        w.Click(w.Get(Role.Button, "Again")).Draw().Advance(s_settled).Draw();
+        about.Value.Should().BeNull();
+        Shows(w, "No disk").Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_Windows_button_that_waits_and_ends_in_an_equal_value_leaves_the_dialog_open() => TestWindow.Run(() =>
+    {
+        var about = Signal<Trouble?>(new("First", "It failed."));
+        int tries = 0;
+        TaskCompletionSource<bool> trying = new();
+        using var w = Window(() => Win.ContentDialog(about, static t => t.Title, static t => t.Message, [
+            new("Again", _ => about.Value = tries++ == 0 ? new("First", "It failed.") : null, IsDefault: true) { Closing = async (_, _) => await trying.Task },
+            new("Leave")]));
+        w.Draw().Advance(s_settled);
+        for (int i = 1; i <= 2; i++)
+        {
+            trying = new();
+            w.Click(w.Get(Role.Button, "Again")).Draw();
+            trying.SetResult(true);
+            w.Draw().Draw().Advance(s_settled).Draw();
+            tries.Should().Be(i);
+            Shows(w, "First").Should().Be(i == 1);
+            (about.Value is null).Should().Be(i == 2);
+        }
     });
 
     [Fact]

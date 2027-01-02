@@ -66,14 +66,18 @@ public static partial class Ios
     /// <param name="buttons">The alert's buttons.</param>
     /// <param name="fields">Builds what goes between the message and the buttons, such as an <see cref="AlertField"/>; <see langword="null"/> for nothing.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<IosAlertButton> buttons, Func<Node>? fields = null) =>
-        Asking(open, _ => Text(title), alert => Text(alert.WhileOpen(message)), CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, fields);
+    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<IosAlertButton> buttons, Func<Node>? fields = null)
+    {
+        Func<string>? said = null;
+        return Asking(open, _ => Text(title), alert => Text(said ??= alert.WhileOpen(message)), CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, fields);
+    }
 
     /// <summary>Builds an alert that is open while there is something for it to be about, such as an error or the photos to delete.</summary>
     /// <remarks>
     /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the alert, and the signal is cleared
-    /// as the alert closes, once its button has done what it does. Clearing the signal closes the alert. As it closes, the
-    /// alert keeps the words it had.</para>
+    /// as the alert closes, just before its button does what it does with the value. Clearing the signal closes the alert. As
+    /// it closes, the alert keeps the words it had. Where a button sets a value, as one that tries again and fails does, the
+    /// alert stays open with that, even if it equals the one before.</para>
     /// <code>
     /// Ios.Alert(deleting, photos =&gt; $"Delete {photos.Count} photos?", _ =&gt; "You can't undo this.", [
     ///     new("Delete", IosButtonRole.Destructive, photos =&gt; library.Delete(photos)),
@@ -104,11 +108,12 @@ public static partial class Ios
         for (int i = 0; i < answers.Length; i++)
         {
             var (name, role, pressed) = buttons[i];
-            answers[i] = new(name, role, pressed is null ? null : () => pressed(about.Value));
+            answers[i] = new(name, role, pressed is null ? null : () => about.Answer(pressed));
         }
 
-        return Asking(about.Open, alert => Text(alert.WhileOpen(() => title(about.Value))),
-            message is null ? null : alert => Text(alert.WhileOpen(() => message(about.Value))),
+        Func<string>? named = null, said = null;
+        return Asking(about.Open, alert => Text(named ??= alert.WhileOpen(() => title(about.Value))),
+            message is null ? null : alert => Text(said ??= alert.WhileOpen(() => message(about.Value))),
             CancelAt(answers, last: answers.Length != 2), stacked: answers.Length != 2, null);
     }
 

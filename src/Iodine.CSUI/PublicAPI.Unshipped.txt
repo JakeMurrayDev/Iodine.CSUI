@@ -110,6 +110,7 @@ Iodine.CSUI.Popup.Waiting.get -> bool
 Iodine.CSUI.Popup.WhileOpen<T>(System.Func<T>! value) -> System.Func<T>!
 Iodine.CSUI.PopupSubject
 Iodine.CSUI.PopupSubject<T>
+Iodine.CSUI.PopupSubject<T>.Answer(System.Action<T>? answer) -> bool
 Iodine.CSUI.PopupSubject<T>.Open.get -> Iodine.CSUI.Signal<bool>!
 Iodine.CSUI.PopupSubject<T>.Value.get -> T
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds

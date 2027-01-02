@@ -46,6 +46,52 @@ public class PopupSubjectTests
     });
 
     [Fact]
+    public void A_popup_closed_as_its_view_goes_clears_the_value_unless_another_is_there() => TestWindow.Run(() =>
+    {
+        var value = Signal<string?>("One");
+        var page = Signal(true);
+        PopupSubject<string> about = null!;
+        using var w = new TestWindow(() => Div().Show(() => page.Value, () => { about = PopupSubject.Of(value); return Div(); }));
+        page.Value = false;
+        value.Value.Should().Be("One", "the view went, and nobody closed the popup");
+        page.Value = true;
+        about.Open.Value.Should().BeTrue();
+        Batch(() => (page.Value, about.Open.Value) = (false, false));
+        value.Value.Should().BeNull();
+
+        (page.Value, value.Value) = (true, "One");
+        Batch(() => (page.Value, about.Open.Value, value.Value) = (false, false, "Two"));
+        value.Value.Should().Be("Two", "it is what comes next");
+    });
+
+    [Fact]
+    public void An_answer_clears_the_value_first_so_that_an_equal_one_is_another() => TestWindow.Run(() =>
+    {
+        var value = Signal<string?>("One");
+        PopupSubject<string> about = null!;
+        using var w = new TestWindow(() => { about = PopupSubject.Of(value); return Div(); });
+        about.Answer(asked => { value.Value.Should().BeNull(); value.Value = asked; }).Should().BeFalse();
+        (about.Open.Value, value.Value).Should().Be((true, "One"));
+        Batch(() =>
+        {
+            about.Answer(asked => value.Value = asked).Should().BeFalse();
+            about.Open.Value = false;
+        });
+        (about.Open.Value, value.Value).Should().Be((true, "One"), "the button closes the popup once it has done what it does");
+
+        FluentActions.Invoking(() => about.Answer(static _ => throw new InvalidOperationException("Broken"))).Should().Throw<InvalidOperationException>().WithMessage("Broken");
+        (about.Open.Value, value.Value).Should().Be((true, "One"));
+
+        about.Answer(null).Should().BeTrue();
+        (about.Open.Value, value.Value, about.Value).Should().Be((true, null, "One"), "the popup closes itself, and says why");
+        about.Open.Value = false;
+        value.Value = "One";
+        about.Open.Value.Should().BeTrue();
+        Batch(() => about.Answer(null));
+        about.Open.Value.Should().BeFalse("nothing else closed it");
+    });
+
+    [Fact]
     public void A_dialog_of_the_apps_own_opens_from_a_value() => TestWindow.Run(() =>
     {
         var value = Signal<string?>(null);

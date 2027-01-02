@@ -133,15 +133,20 @@ public static partial class Win
     /// <param name="message">A function that gives what the dialog says under its title, read as a signal.</param>
     /// <param name="buttons">The dialog's buttons, three at the most, in the order WinUI shows them: what the dialog is for first, and the one that leaves things as they are last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node ContentDialog(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<WinDialogButton> buttons) =>
-        Dialog(open, _ => Text(title), dialog => dialog.Description(Text(dialog.WhileOpen(message))), buttons, defaultFirst: true, null);
+    public static Node ContentDialog(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<WinDialogButton> buttons)
+    {
+        Func<string>? said = null;
+        return Dialog(open, _ => Text(title), dialog => dialog.Description(Text(said ??= dialog.WhileOpen(message))), buttons, defaultFirst: true, null);
+    }
 
     /// <summary>Builds a content dialog that is open while there is something for it to be about, such as an error or the files to delete.</summary>
     /// <remarks>
     /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the dialog, and the signal is
-    /// cleared as the dialog closes, once its button has done what it does. Clearing the signal closes the dialog. As it
-    /// closes, the dialog keeps the words it had. Where a button sets another value, as one that tries again and fails does,
-    /// the dialog stays open with that.</para>
+    /// cleared as the dialog closes, just before its button does what it does with the value. Clearing the signal closes the
+    /// dialog. As it closes, the dialog keeps the words it had. Where a button sets a value, as one that tries again and fails
+    /// does, the dialog stays open with that, even if it equals the one before. A button that waits
+    /// (<see cref="WinDialogButton{T}.Closing"/>) still has the value in the signal meanwhile, and keeps the dialog by returning
+    /// <see langword="false"/>.</para>
     /// <code>
     /// Win.ContentDialog(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
     ///     new("Discard", files =&gt; repository.Discard(files), IsDefault: true),
@@ -176,21 +181,13 @@ public static partial class Win
             answers[i] = new(button.Title, IsDefault: button.IsDefault)
             {
                 Closing = button is { Closing: null, Pressed: null } ? null : async stop =>
-                {
-                    var asked = about.Value;
-                    if (button.Closing is { } closing && (!await closing(asked, stop) || stop.IsCancellationRequested))
-                    {
-                        return false;
-                    }
-
-                    button.Pressed?.Invoke(asked);
-                    return EqualityComparer<T>.Default.Equals(asked, about.Value);
-                },
+                    (button.Closing is not { } closing || await closing(about.Value, stop) && !stop.IsCancellationRequested) && about.Answer(button.Pressed),
             };
         }
 
-        return Dialog(about.Open, dialog => Text(dialog.WhileOpen(() => title(about.Value))),
-            dialog => dialog.Description(Text(dialog.WhileOpen(() => message(about.Value)))), answers, defaultFirst: true, null);
+        Func<string>? named = null, said = null;
+        return Dialog(about.Open, dialog => Text(named ??= dialog.WhileOpen(() => title(about.Value))),
+            dialog => dialog.Description(Text(said ??= dialog.WhileOpen(() => message(about.Value)))), answers, defaultFirst: true, null);
     }
 
     /// <summary>Builds a content dialog that asks for something, holding whatever the app puts in it, as WinUI draws one.</summary>

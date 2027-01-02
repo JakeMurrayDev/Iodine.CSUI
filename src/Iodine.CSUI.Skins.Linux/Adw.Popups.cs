@@ -66,14 +66,18 @@ public static partial class Adw
     /// <param name="body">A function that gives what the dialog says under its heading, read as a signal.</param>
     /// <param name="responses">The ways to answer, in the order GNOME shows them: the one that leaves things as they are first, and what the dialog is for last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node AlertDialog(Signal<bool> open, string heading, Func<string> body, ReadOnlySpan<AdwResponse> responses) =>
-        Dialog(open, _ => Text(heading), dialog => dialog.Description(Body(Text(dialog.WhileOpen(body)))), responses, defaultFirst: true);
+    public static Node AlertDialog(Signal<bool> open, string heading, Func<string> body, ReadOnlySpan<AdwResponse> responses)
+    {
+        Func<string>? said = null;
+        return Dialog(open, _ => Text(heading), dialog => dialog.Description(Body(Text(said ??= dialog.WhileOpen(body)))), responses, defaultFirst: true);
+    }
 
     /// <summary>Builds an alert dialog that is open while there is something for it to be about, such as an error or the files to delete.</summary>
     /// <remarks>
     /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the dialog, and the signal is
-    /// cleared as the dialog closes, once its response has done what it does. Clearing the signal closes the dialog. As it
-    /// closes, the dialog keeps the words it had.</para>
+    /// cleared as the dialog closes, just before its response does what it does with the value. Clearing the signal closes the
+    /// dialog. As it closes, the dialog keeps the words it had. Where a response sets a value, as one that tries again and
+    /// fails does, the dialog stays open with that, even if it equals the one before.</para>
     /// <code>
     /// Adw.AlertDialog(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
     ///     new("Cancel"),
@@ -105,11 +109,12 @@ public static partial class Adw
         for (int i = 0; i < answers.Length; i++)
         {
             var (title, pressed, style, isDefault) = responses[i];
-            answers[i] = new(title, pressed is null ? null : () => pressed(about.Value), style, isDefault);
+            answers[i] = new(title, pressed is null ? null : () => about.Answer(pressed), style, isDefault);
         }
 
-        return Dialog(about.Open, dialog => Text(dialog.WhileOpen(() => heading(about.Value))),
-            dialog => dialog.Description(Body(Text(dialog.WhileOpen(() => body(about.Value))))), answers, defaultFirst: true);
+        Func<string>? named = null, said = null;
+        return Dialog(about.Open, dialog => Text(named ??= dialog.WhileOpen(() => heading(about.Value))),
+            dialog => dialog.Description(Body(Text(said ??= dialog.WhileOpen(() => body(about.Value))))), answers, defaultFirst: true);
     }
 
     /// <summary>Builds an alert dialog that asks for something, holding whatever the app puts in it, as libadwaita draws one.</summary>

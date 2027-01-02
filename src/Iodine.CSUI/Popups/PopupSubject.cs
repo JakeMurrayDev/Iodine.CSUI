@@ -13,13 +13,14 @@ namespace Iodine.CSUI;
 /// Ios.Sheet(about.Open, () =&gt; Details(() =&gt; about.Value))
 /// </code>
 /// <para>What is in the popup reads <see cref="Value"/>, which keeps the last value while the popup closes. A new value set
-/// by what closes the popup, as by a button that tries again and fails again, leaves it open with that value.</para>
+/// by what closes the popup, as by a button that tries again and fails again, leaves it open with that value. Where that can
+/// equal the value before, the button goes through <see cref="Answer"/>.</para>
 /// </remarks>
 public abstract class PopupSubject<T>
     where T : notnull
 {
     T _last;
-    bool _has, _had;
+    bool _has, _had, _answering;
 
     private protected PopupSubject(bool has, T value)
     {
@@ -39,14 +40,71 @@ public abstract class PopupSubject<T>
         : _had ? _last
         : throw new InvalidOperationException("Iodine: What a popup is about can't be read before there is a value. Read it in what the popup shows.");
 
+    /// <summary>
+    /// Does what a button of the popup does with the value, which is cleared first: a value that <paramref name="answer"/> sets is another
+    /// one, even where it equals this.
+    /// </summary>
+    /// <param name="answer">What the button does, given the value, or <see langword="null"/> for nothing.</param>
+    /// <returns><see langword="true"/> if the popup is to close; <see langword="false"/> if <paramref name="answer"/> set another value, for
+    /// the popup to stay open with.</returns>
+    /// <remarks>
+    /// <para>Use it in a button that closes the popup, so that one that tries again and fails in the same way shows the error again:</para>
+    /// <code>
+    /// dialog.Close(Button("Try Again").OnClick(_ =&gt; about.Answer(Retry)))
+    /// dialog.Answer(Button("Save"), async stop =&gt; await store.Save(stop) &amp;&amp; about.Answer(null))
+    /// </code>
+    /// <para>If <paramref name="answer"/> throws, the value is put back, for as long as the popup stays open.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">There has been no value yet.</exception>
+    public bool Answer(Action<T>? answer)
+    {
+        using var untracked = UI.UntrackScope();
+        var asked = Value;
+        _answering = true;
+        try
+        {
+            using var batch = UI.BatchScope();
+            _has = false;
+            Set(asked, there: false);
+            try
+            {
+                answer?.Invoke(asked);
+            }
+            catch when (!TryRead(out _))
+            {
+                _has = true;
+                Set(asked, there: true);
+                throw;
+            }
+        }
+        finally
+        {
+            _answering = false;
+        }
+
+        return !TryRead(out _);
+    }
+
     internal abstract bool TryRead(out T value);
 
-    internal abstract void Clear();
+    /// <summary>Gives the signal a value, or clears it.</summary>
+    internal abstract void Set(T value, bool there);
 
     internal PopupSubject<T> Start()
     {
         UI.Effect(Follow);
+        Reactive.OnCleanup(this, static s => ((PopupSubject<T>)s).Leave());
         return this;
+    }
+
+    /// <summary>The view goes: a popup closed in the same batch as that has not cleared its value yet.</summary>
+    void Leave()
+    {
+        using var _ = UI.UntrackScope();
+        if (_has && !Open.Value && TryRead(out var now) && EqualityComparer<T>.Default.Equals(now, _last))
+        {
+            Set(now, there: false);
+        }
     }
 
     void Follow()
@@ -66,9 +124,9 @@ public abstract class PopupSubject<T>
         else if (has && !open)
         {
             _has = false;
-            Clear();
+            Set(now, there: false);
         }
-        else if (open != has)
+        else if (open != has && !_answering)
         {
             Open.Value = false;
         }
@@ -110,7 +168,7 @@ public static class PopupSubject
             return IsThere(now);
         }
 
-        internal override void Clear() => value.Value = null;
+        internal override void Set(T now, bool there) => value.Value = there ? now : null;
     }
 
     sealed class Plain<T>(Signal<T?> value) : PopupSubject<T>(value.Peek() is not null, value.Peek().GetValueOrDefault())
@@ -123,6 +181,6 @@ public static class PopupSubject
             return read.HasValue;
         }
 
-        internal override void Clear() => value.Value = null;
+        internal override void Set(T now, bool there) => value.Value = there ? now : null;
     }
 }

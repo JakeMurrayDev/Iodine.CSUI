@@ -11,8 +11,10 @@ public sealed partial class Popup
     /// <returns>The function, for a binding in the popup's portal.</returns>
     /// <remarks>
     /// <code>
-    /// alert.Description(Text(alert.WhileOpen(() =&gt; trouble.Value?.Message ?? "")))
+    /// var said = alert.WhileOpen(() =&gt; trouble.Value?.Message ?? "");
+    /// alert.Portal(() =&gt; alert.Popup(Div().Child(alert.Description(Text(said)))))
     /// </code>
+    /// Make it beside the popup, as here, rather than in the portal, which would make it again at each opening.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     public Func<T> WhileOpen<T>(Func<T> value)
