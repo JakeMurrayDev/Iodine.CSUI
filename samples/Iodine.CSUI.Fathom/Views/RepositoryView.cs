@@ -56,7 +56,9 @@ sealed class RepositoryView
         .Bind("secondary-backspace", new DiscardChosen())
         .Bind("secondary-shift-c", new CopyHash());
 
-    public Node Build()
+    /// <summary>Builds what the window shows.</summary>
+    /// <param name="window">The window, for its title bar, or <see langword="null"/> in a test.</param>
+    public Node Build(PlatformWindow? window = null)
     {
         var changes = _workspace.Changes;
         var history = _workspace.History;
@@ -98,10 +100,10 @@ sealed class RepositoryView
             .Children(
                 Mac.SplitView(
                     Div().Flex1().MinH(0).FlexCol().Bg(static t => t.Surface).Children(
-                        Div().H(52).FlexNone().WindowDrag(),
-                        Mac.Sidebar(_tree, Item).Flex1().H(Length.Auto).MinH(0).Pt(0).Bg(Rgba.Transparent).Label("Repository")),
+                        Mac.TitleBar(window),
+                        Mac.Sidebar(_tree, Item, static p => Icon(p.Kind)).Flex1().H(Length.Auto).MinH(0).Pt(0).Bg(Rgba.Transparent).Label("Repository")),
                     content,
-                    _sidebar, 150, 420, "Sidebar's width"),
+                    _sidebar, 150, 420, "Sidebar's width", leastOther: Math.Max(ChangesView.LeastWidth, HistoryView.LeastWidth)),
                 Mac.Alert(trouble, "Git couldn't do that", () => said.Value, [new MacAlertButton("OK", MacButtonRole.Default)]),
                 Mac.Alert(changes.Asking, "Discard the changes?", () => What(changes.Discarding),
                 [
@@ -180,16 +182,20 @@ sealed class RepositoryView
         return places;
     }
 
+    static SvgDocument? Icon(PlaceKind kind) => kind switch
+    {
+        PlaceKind.Changes => Icons.Changes,
+        PlaceKind.History => Icons.History,
+        PlaceKind.Branch => Icons.Branch,
+        PlaceKind.Remote => Icons.Remote,
+        PlaceKind.Tag => Icons.Tag,
+        _ => null,
+    };
+
     Node Item(VirtualRow<Place> row)
     {
-        Node Icon(SvgDocument icon, PlaceKind kind) => Svg(icon).Size(16).FlexNone().Hidden(() => row.Item.Kind != kind);
         bool Current() => row.Item is { Kind: PlaceKind.Branch } p && p.Title == _workspace.State.Value.Branch;
         return Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(6).Children(
-            Icon(Icons.Changes, PlaceKind.Changes),
-            Icon(Icons.History, PlaceKind.History),
-            Icon(Icons.Branch, PlaceKind.Branch),
-            Icon(Icons.Remote, PlaceKind.Remote),
-            Icon(Icons.Tag, PlaceKind.Tag),
             Look.Line(() => row.Item.Title).Flex1(),
             Text("✓").FlexNone().Label("Checked out").Hidden(() => !Current()),
             Text(b => b.Append(_workspace.Changes.Count, "N0")).FlexNone().TextSize(11).Opacity(0.7f)

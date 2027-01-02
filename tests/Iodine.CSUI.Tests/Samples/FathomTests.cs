@@ -421,6 +421,46 @@ public sealed class FathomTests
         }
     });
 
+    [Fact]
+    public void At_its_smallest_a_window_keeps_every_pane_in_view_whatever_the_sidebar_takes() => Run(s =>
+    {
+        s.W.Resize(new Size(760, 420));
+        foreach (var (page, files) in new[] { (Page.History, "Files changed"), (Page.Changes, "Not Staged") })
+        {
+            s.Workspace.Show(page);
+            s.Settle();
+            s.W.Get(Role.Separator, "Sidebar's width").Node.Focus();
+            foreach (string key in new[] { "end", "home" })
+            {
+                s.W.Key(key);
+                s.Settle();
+                var diff = s.W.Get(Role.ScrollView, "Diff").Node.BoundsIn();
+                diff.X.Should().BeGreaterThan(s.W.Get(Role.ListBox, files).Node.BoundsIn().X + 150, $"{page} {key}");
+                (diff.X + diff.Width).Should().BeApproximately(760, 0.5f, $"{page} {key}");
+            }
+        }
+    });
+
+    [Fact]
+    public void A_change_of_the_same_length_shows_in_the_diff() => Run(s =>
+    {
+        string path = s.PathOf("same.cs");
+        File.WriteAllText(path, "var one = 1;\n");
+        s.Workspace.Refresh();
+        s.ShowChanges();
+        s.W.Click(s.File("same.cs"));
+        s.Settle();
+        s.W.GetByText("var one = 1;").Should().NotBeNull();
+        var (document, line) = (s.Changes.Diff.Document!, s.Changes.Diff.Document![1]);
+
+        File.WriteAllText(path, "var two = 2;\n");
+        s.Workspace.Refresh();
+        s.Settle();
+        s.Changes.Diff.Document.Should().NotBeSameAs(document);
+        s.Changes.Diff.Document![1].Should().Be(line);
+        s.W.GetByText("var two = 2;").Should().NotBeNull();
+    });
+
     /// <summary>
     /// The repository is read while its window is made, so the first frame has commits in it; and what happened to the
     /// repository in between shows as soon as it is read again.

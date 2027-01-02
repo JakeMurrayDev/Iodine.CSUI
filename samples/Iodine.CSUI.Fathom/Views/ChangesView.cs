@@ -7,6 +7,11 @@ namespace Iodine.CSUI.Fathom;
 /// <summary>What isn't committed: the files not staged, those staged, the commit being written, and the chosen file's diff.</summary>
 static class ChangesView
 {
+    const float LeastPane = 220;
+
+    /// <summary>The least room this fits in: two panes and the line between them.</summary>
+    public const float LeastWidth = (2 * LeastPane) + 1;
+
     public static Node Build(Workspace workspace, Signal<float> filesWidth, Signal<float> unstagedHeight)
     {
         var changes = workspace.Changes;
@@ -18,10 +23,10 @@ static class ChangesView
                         new MenuAction("Discard Changes…", changes.AskToDiscard, "secondary-backspace", () => changes.CanDiscardChosen)),
                     Files(workspace, "Staged", changes.Staged, "Unstage All", changes.UnstageAll, static () => "Nothing is staged yet. Double-click a file, or press Return on it, to stage it",
                         new MenuAction("Unstage", changes.UnstageChosen, "secondary-shift-u", () => changes.Staged.Chosen is not null)),
-                    unstagedHeight, 80, 2000, "Unstaged files' height", Orientation.Vertical).Flex1(),
+                    unstagedHeight, 80, null, "Unstaged files' height", Orientation.Vertical).Flex1(),
                 Commit(workspace)),
             DiffView.Build(changes.Diff, changes),
-            filesWidth, 220, 700, "Files' width");
+            filesWidth, LeastPane, 700, "Files' width");
     }
 
     static Node Files(Workspace workspace, string title, FileList files, string all, Action moveAll, Func<string> empty, params MenuAction[] actions) => Div().Flex1().MinH(0).FlexCol().Children(
@@ -41,7 +46,7 @@ static class ChangesView
                     .. actions,
                     null,
                     new MenuAction("Copy Path", () => workspace.Copy(files.Chosen?.Path), null, () => files.Chosen is not null),
-                    new MenuAction("Show in Finder", () => Finder.Reveal(workspace.PathOf(files.Chosen!)), null, () => files.Chosen is { Kind: not ChangeKind.Deleted }),
+                    new MenuAction("Show in Finder", () => Platform.Reveal(workspace.PathOf(files.Chosen!)), null, () => files.Chosen is { Kind: not ChangeKind.Deleted }),
                 ]),
             Look.Empty(empty).Hidden(() => files.Files.Count > 0)));
 

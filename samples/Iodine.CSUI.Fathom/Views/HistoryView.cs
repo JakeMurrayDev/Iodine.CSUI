@@ -9,7 +9,10 @@ namespace Iodine.CSUI.Fathom;
 /// <summary>The commits with their graph, over the chosen one's message, files and diffs.</summary>
 static class HistoryView
 {
-    const float RowHeight = 24, LaneWidth = 12;
+    const float RowHeight = 24, LaneWidth = 12, LeastPane = 200;
+
+    /// <summary>The least room this fits in: two panes and the line between them.</summary>
+    public const float LeastWidth = (2 * LeastPane) + 1;
 
     /// <summary>The most lanes drawn. Lines further to the side run along the last one.</summary>
     const int MostLanes = 14;
@@ -22,8 +25,8 @@ static class HistoryView
         var history = workspace.History;
         return Mac.SplitView(
             Commits(workspace),
-            Mac.SplitView(Commit(workspace), DiffView.Build(history.Diff, null), filesWidth, 200, 700, "Files' width"),
-            tableHeight, 100, 2000, "Commits' height", Orientation.Vertical);
+            Mac.SplitView(Commit(workspace), DiffView.Build(history.Diff, null), filesWidth, LeastPane, 700, "Files' width"),
+            tableHeight, 100, null, "Commits' height", Orientation.Vertical);
     }
 
     static Node Commits(Workspace workspace)

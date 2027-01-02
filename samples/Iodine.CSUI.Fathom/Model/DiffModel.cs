@@ -154,12 +154,9 @@ sealed class DiffModel
 /// </summary>
 sealed class CodeText
 {
-    /// <summary>The most colors on a line. What comes after has the last one's.</summary>
-    public const int MostRuns = 24;
-
     const int TabWidth = 4;
 
-    readonly CodeRun[] _runs = new CodeRun[MostRuns];
+    CodeRun[] _runs = new CodeRun[32];
     readonly char[] _real = new char[DiffDocument.MostShown];
     char[] _shown = new char[256];
     int _realLength, _length, _count;
@@ -202,6 +199,11 @@ sealed class CodeText
         if (at.Kind is DiffLineKind.Added or DiffLineKind.Removed or DiffLineKind.Context)
         {
             document.Language.Runs(Shown, at.State, _runs, out _count);
+            while (_count == _runs.Length)
+            {
+                _runs = new CodeRun[_runs.Length * 2];
+                document.Language.Runs(Shown, at.State, _runs, out _count);
+            }
         }
         else
         {
@@ -209,9 +211,8 @@ sealed class CodeText
         }
     }
 
-    public ReadOnlySpan<char> Run(int i) => i < _count ? Shown.Slice(_runs[i].Start, _runs[i].Length) : default;
-
-    public CodeKind KindOf(int i) => i < _count ? _runs[i].Kind : CodeKind.Plain;
+    /// <summary>The stretches of one kind, in order, which cover all that is shown.</summary>
+    public ReadOnlySpan<CodeRun> Runs => _runs.AsSpan(0, _count);
 
     /// <summary>What part of the line stands for, with its tabs as tabs.</summary>
     public ReadOnlySpan<char> Real(int start, int end) => _real.AsSpan(At(start)..At(end));
