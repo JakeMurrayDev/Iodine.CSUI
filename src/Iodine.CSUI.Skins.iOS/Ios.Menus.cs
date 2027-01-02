@@ -168,8 +168,11 @@ public static partial class Ios
     /// <returns><paramref name="area"/>, laid out as it was; the menu follows it.</returns>
     public static Node ContextMenu<TKey>(Node area, HL.ContextMenu<TKey> menu, Func<Node[]> items)
         where TKey : notnull =>
-        menu.Trigger(area).FollowedBy(
-            menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin) }));
+        menu.Trigger(area).FollowedBy(ContextPopover(menu, items));
+
+    static Node ContextPopover<TKey>(HL.ContextMenu<TKey> menu, Func<Node[]> items)
+        where TKey : notnull =>
+        menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin) });
 
     /// <summary>Gives an area a context menu of the same items the menu bar and a native context menu take.</summary>
     /// <remarks>
@@ -194,6 +197,14 @@ public static partial class Ios
     {
         var menu = new HL.ContextMenu<NativeMenuItem>(items);
         return ContextMenu(area, menu, () => RowsOf(menu, items));
+    }
+
+    /// <summary>Draws the native menu of a node in a window of the skin's, where the system has no such menus.</summary>
+    static void DrawMenu(DrawnMenu asked)
+    {
+        var menu = new HL.ContextMenu<NativeMenuItem>(asked.Items);
+        asked.Place(ContextPopover(menu, () => RowsOf(menu, asked.Items)));
+        menu.ShowAt(asked.At, asked.Pointer);
     }
 
     /// <summary>Builds a menu item that does something when chosen, titled by its item's text in the menu's collection.</summary>

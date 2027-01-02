@@ -34,6 +34,19 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>Takes a child that <see cref="AddChild"/> added out of its parent. It is the caller's to free.</summary>
+    internal void TakeOut(Node child)
+    {
+        int parent = Tree.Parent(Check(child));
+        if ((Ui[parent].Flags & UiFlags.Plan) != 0)
+        {
+            _plans[parent].Entries.Remove((child.Id, null));
+        }
+
+        Tree.RemoveChild(child.Id);
+        Tree.MarkDirty(parent);
+    }
+
     internal void AddSegment(Node parent, Segment segment)
     {
         int p = Check(parent);

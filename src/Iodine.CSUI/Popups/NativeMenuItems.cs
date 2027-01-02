@@ -29,6 +29,7 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         public Has Has;
         public string? Label;
         public NativeMenuItems? Inner;
+        public SystemMenuItem? Asked;
     }
 
     sealed class Made(NativeMenuItem[] items, State[] states)
@@ -41,6 +42,9 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
 
     readonly NativeMenu? _menu;
     readonly Func<NativeMenu?>? _make;
+    readonly IReadOnlyList<SystemMenuItem>? _asked;
+    readonly Node _node;
+    readonly ItemInList? _item;
     readonly Signal<Made> _made = UI.Signal(s_none);
     Popup? _popup;
     Node _area;
@@ -64,6 +68,12 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         _make = menu;
     }
 
+    /// <summary>
+    /// The items of a node's native menu that the window was asked for, which is drawn: they are made already, and act on the node, or on the item of a
+    /// list whose row it was.
+    /// </summary>
+    internal NativeMenuItems(IReadOnlyList<SystemMenuItem> asked, Node node, ItemInList? item) => (_asked, _node, _item) = (asked, node, item);
+
     /// <summary>Gets the items that show, without the lines between them.</summary>
     /// <remarks>Read in a binding, it follows the items.</remarks>
     /// <value>The items, in order: another list each time they are made, and none before the first.</value>
@@ -83,6 +93,13 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
     public bool Make(Popup popup, Node area = default)
     {
         ArgumentNullException.ThrowIfNull(popup);
+        if (_asked is not null)
+        {
+            _popup = popup;
+            _made.Value = MadeOf(_asked);
+            return true;
+        }
+
         NativeMenu? menu;
         using (UI.UntrackScope())
         {
@@ -124,6 +141,32 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         (_popup, _area) = (popup, area);
         _made.Value = new Made(items, states);
         return true;
+    }
+
+    static Made MadeOf(IReadOnlyList<SystemMenuItem> asked)
+    {
+        int count = 0;
+        foreach (var item in asked)
+        {
+            count += item.Separator ? 0 : 1;
+        }
+
+        var items = new NativeMenuItem[count];
+        var states = new State[count];
+        int at = 0;
+        bool line = false;
+        foreach (var item in asked)
+        {
+            if (!item.Separator)
+            {
+                items[at] = (NativeMenuItem)item.Of!;
+                states[at++] = new State { Asked = item, Has = line ? Has.Line : 0 };
+            }
+
+            line = item.Separator;
+        }
+
+        return new Made(items, states);
     }
 
     static bool Shows(NativeMenuItem item, bool atPoint)
@@ -273,6 +316,11 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         var made = _made.Value;
         var item = made.Items[index];
         ref var state = ref made.States[index];
+        if (state.Asked is { } asked)
+        {
+            return state.Inner ??= asked.Items is { } inner ? new(inner, _node, _item) : null;
+        }
+
         return state.Inner ??= item.MakeSubmenu is { } make ? new(make) : item.Submenu is { } submenu ? new(submenu) : null;
     }
 
@@ -309,12 +357,19 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
             Focused.Focus();
         }
 
+        if (_made.Value.States[index].Asked is { Run: { } run })
+        {
+            run();
+            return true;
+        }
+
         return item.Invoke(window, from);
     }
 
     bool IsOpen => _popup!.Open;
 
-    Node Source => _popup!.ActionSource(_area);
+    /// <summary>What the menu is about, now.</summary>
+    Node Source => _asked is null ? _popup!.ActionSource(_area) : _item is null ? _node : _item.Now;
 
     /// <summary>What the keys of an item are pressed in: what had focus, wherever that is, as it is for a native menu.</summary>
     Node Focused => _popup!.AnchorsToPoint && _popup.FocusBefore is { IsAlive: true } focused ? focused : Source;

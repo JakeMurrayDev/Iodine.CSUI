@@ -113,6 +113,9 @@ internal sealed class SystemMenuItem
     public bool Enabled = true, Checked, Destructive, Separator;
     public Action? Run;
     public IReadOnlyList<SystemMenuItem>? Items;
+
+    /// <summary>The app's item that this shows, where the app draws the menu itself.</summary>
+    public object? Of;
 }
 
 /// <summary>How the system's pointer looks over a node.</summary>

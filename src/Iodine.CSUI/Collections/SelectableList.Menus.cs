@@ -158,6 +158,16 @@ public sealed partial class SelectableList<TKey>
 
     ItemInList? IRowMenus.Opened => _extras?.Opened;
 
+    void IRowMenus.HoldPressed()
+    {
+        if (RowMenu is not null)
+        {
+            ReleasedForMenu();
+        }
+    }
+
+    bool IRowMenus.TakesMenuKey => RowMenu is not null && KeysAreForRow(out _) && FocusedIndex >= 0;
+
     void ReadyMenus()
     {
         var x = _extras!;
@@ -272,6 +282,12 @@ internal interface IRowMenus
 {
     /// <summary>What the menu made last belongs to.</summary>
     ItemInList? Opened { get; }
+
+    /// <summary>Whether the key for menus opens the one of an item, where what has focus is in the list.</summary>
+    bool TakesMenuKey { get; }
+
+    /// <summary>Gives the row under the button's press or release its menu, for what hears that before the list does.</summary>
+    void HoldPressed();
 }
 
 public sealed partial class SignalWindow
@@ -287,5 +303,5 @@ public sealed partial class SignalWindow
     /// <summary>Opens the menu of a node below it, as the key for menus does for the one that has focus.</summary>
     internal bool ShowMenuOf(Node n) => Answer(n, static (w, n) => w._windowHost is { TakesHolds: false } host
         && w._store.MenuOf(n.Id) is { } make && w.MenuOf(n, make) is { } menu
-        && w.Show(host, menu, new Point(menu.Region.X, menu.Region.Y + menu.Region.Height)), false);
+        && w.Show(host, menu, new Point(menu.Region.X, menu.Region.Y + menu.Region.Height), PointerKind.Keyboard), false);
 }

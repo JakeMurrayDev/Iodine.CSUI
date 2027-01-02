@@ -230,7 +230,7 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRo
     /// <value>The handler, given the item's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
-    /// <summary>Gets or initializes the context menu of a row, which the system draws: one function for the whole list.</summary>
+    /// <summary>Gets or initializes the context menu of a row, which the system draws, or a skin where the system has none: one function for the whole list.</summary>
     /// <value>Makes the menu as it opens, given the key of the row's item, or gives <see langword="null"/> for none now; or
     /// <see langword="null"/>, the default, for rows with no menu.</value>
     /// <remarks>
@@ -247,7 +247,7 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRo
     /// anew while the menu was open, as by a mail that is read once it is selected. Once the item has gone from the list, choosing
     /// does nothing.</para>
     /// <para>It is as <see cref="NodeExtensions.NativeContextMenu(Node, Func{NativeMenu?})"/> on each row, and so opens where that
-    /// does. A row that the app gave a menu of its own that way keeps it, on every platform, and the press still selects the row.
+    /// does: on Linux it is drawn in the window by what <see cref="NodeExtensions.DrawsMenus"/>, as the <c>Root</c> of a skin does. A row that the app gave a menu of its own that way keeps it, on every platform, and the press still selects the row.
     /// With focus in the list but outside its rows, as on a table's header, the keys open the menu of what has focus. For a menu
     /// that the app draws, ask <see cref="TrySelectForMenu"/> as it opens.</para>
     /// </remarks>

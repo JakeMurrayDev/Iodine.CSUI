@@ -189,15 +189,24 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <summary>Whether the system picks up what can leave the app and asks for nodes' menus, as iOS does.</summary>
     internal bool TakesHolds { get; set; }
 
+    /// <summary>Whether the host has system menus. Without them, as on Linux, a node's menu is the app's to draw.</summary>
+    internal bool ShowsMenus { get; set; } = true;
+
     /// <summary>The menus the window had shown.</summary>
     internal List<(SystemMenu Menu, Point At)> Menus { get; } = [];
 
     bool IWindowHost.TakesHolds => TakesHolds;
 
+    bool IWindowHost.ShowsMenus => ShowsMenus;
+
     bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
     {
-        Menus.Add((menu, at));
-        return true;
+        if (ShowsMenus)
+        {
+            Menus.Add((menu, at));
+        }
+
+        return ShowsMenus;
     }
 
     /// <inheritdoc />

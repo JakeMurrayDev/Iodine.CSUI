@@ -118,10 +118,13 @@ public static partial class Ios
     }
 
     /// <summary>Styles a window's content as an iOS screen's: its background, and text in the system font at the body style's size.</summary>
+    /// <remarks>Give it to the node that holds all of the window. Where the system has no menus of its own for a node, as on Linux, it draws those of
+    /// <see cref="NodeExtensions.NativeContextMenu(Node, NativeMenu)"/> and of a list's <see cref="SelectableList{TKey}.RowMenu"/> in the window
+    /// (<see cref="NodeExtensions.DrawsMenus"/>).</remarks>
     /// <param name="node">The node that holds the window's content.</param>
     /// <returns>The same node, styled.</returns>
     public static Node Root(Node node) =>
-        Font(node.Bg(static t => t.Background).TextColor(static t => t.Text), IosTextStyle.Body);
+        Font(node.Bg(static t => t.Background).TextColor(static t => t.Text), IosTextStyle.Body).DrawsMenus(DrawMenu);
 
     /// <summary>Builds text in one of iOS's text styles, as a <c>UILabel</c> draws it.</summary>
     /// <param name="text">The text.</param>

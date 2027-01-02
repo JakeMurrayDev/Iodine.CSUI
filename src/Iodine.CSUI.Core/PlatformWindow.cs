@@ -1228,6 +1228,8 @@ public sealed unsafe partial class PlatformWindow : IOpenWindow, IClipboard, IWi
         return false;
     }
 
+    bool IWindowHost.ShowsMenus => OperatingSystem.IsMacOS() && _nsWindow != 0 || OperatingSystem.IsWindows() && _hwnd != 0;
+
     bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
     {
         int x = ToWindow(at.X), y = ToWindow(at.Y), height = ToWindow(LogicalSize.Height);
