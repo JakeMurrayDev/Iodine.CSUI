@@ -11,6 +11,12 @@ public sealed class FocusMemory
     ItemInList? _item;
     bool _inList;
 
+    /// <summary>Initializes a new instance of the <see cref="FocusMemory"/> class.</summary>
+    /// <remarks>It remembers nothing until <see cref="Note"/> is called.</remarks>
+    public FocusMemory()
+    {
+    }
+
     /// <summary>Gets the node remembered, as it is now.</summary>
     /// <value>
     /// The node. Where it was in a row of a <see cref="SelectableList{TKey}"/> that shows another item now, or none, the row that shows the

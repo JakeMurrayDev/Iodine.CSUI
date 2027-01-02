@@ -247,23 +247,16 @@ public sealed class FocusMemoryTests
             using var r = new Rig(reuses: true);
             var memory = new FocusMemory();
             Node row = r.Box.List.RowOf(4), outside = r.Root;
-            long Cost()
+            bool kept = true;
+            Allocation.Steady(i =>
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 100; i++)
-                {
-                    memory.Note(row);
-                    _ = memory.Node;
-                    memory.Note(outside);
-                    _ = memory.ItemHasGone;
-                    memory.Clear();
-                }
-
-                return GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-
-            Cost();
-            Cost().Should().Be(0);
+                memory.Note(row);
+                kept &= memory.Node == row;
+                memory.Note(outside);
+                kept &= !memory.ItemHasGone;
+                memory.Clear();
+            }, 400, 400).Should().Be(0);
+            kept.Should().BeTrue();
         });
     }
 }
