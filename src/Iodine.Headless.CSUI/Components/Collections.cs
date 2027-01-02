@@ -133,6 +133,9 @@ public static class Table<TKey> where TKey : notnull
     /// <inheritdoc cref="H.Table{TKey}.SelectAllBox"/>
     public static Node SelectAllBox(Node node) => Required.SelectAllBox(node);
 
+    /// <inheritdoc cref="H.Table{TKey}.Empty"/>
+    public static Node Empty(Node node) => Required.Empty(node);
+
     /// <inheritdoc cref="H.Table{TKey}.Editor"/>
     public static Node Editor(Func<Node> surface, Func<Node> problem) => Required.Editor(surface, problem);
 }

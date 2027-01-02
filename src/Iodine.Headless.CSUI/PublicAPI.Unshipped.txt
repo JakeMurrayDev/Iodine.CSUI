@@ -197,7 +197,11 @@ Iodine.Headless.CSUI.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Thr
 Iodine.Headless.CSUI.Drawer.Waiting.get -> bool
 Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.get -> bool
 Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.RowMenu.get -> System.Func<TKey, Iodine.CSUI.NativeMenu?>?
+Iodine.Headless.CSUI.ListBox<TKey>.RowMenu.init -> void
 Iodine.Headless.CSUI.ListBox<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectOnRemoval.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.SelectOnRemoval.init -> void
 Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Menu.BindingFor(object! action) -> Iodine.CSUI.KeyBinding?
@@ -293,6 +297,7 @@ Iodine.Headless.CSUI.Table<TKey>.EditProblem.get -> string?
 Iodine.Headless.CSUI.Table<TKey>.Editable(string! column, System.Func<TKey, Iodine.Headless.CSUI.TableCellEditor!>! editor, System.Func<TKey, bool>? when = null) -> void
 Iodine.Headless.CSUI.Table<TKey>.EditedCell.get -> Iodine.Headless.CSUI.TableCell<TKey>?
 Iodine.Headless.CSUI.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Empty(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Table<TKey>.EscapeClears.get -> bool
 Iodine.Headless.CSUI.Table<TKey>.EscapeClears.init -> void
 Iodine.Headless.CSUI.Table<TKey>.FocusCell(TKey key, string! column) -> bool
@@ -300,7 +305,11 @@ Iodine.Headless.CSUI.Table<TKey>.FocusedCell.get -> Iodine.Headless.CSUI.TableCe
 Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.get -> System.Action<Iodine.Headless.CSUI.TableCellEdit<TKey>>?
 Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.init -> void
 Iodine.Headless.CSUI.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.RowMenu.get -> System.Func<TKey, Iodine.CSUI.NativeMenu?>?
+Iodine.Headless.CSUI.Table<TKey>.RowMenu.init -> void
 Iodine.Headless.CSUI.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectOnRemoval.get -> bool
+Iodine.Headless.CSUI.Table<TKey>.SelectOnRemoval.init -> void
 Iodine.Headless.CSUI.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Table<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.TableCell<TKey>
@@ -347,6 +356,10 @@ Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.ValueTask task, Iodin
 Iodine.Headless.CSUI.Toasts.Promise<T>(System.Threading.Tasks.ValueTask<T> task, Iodine.Headless.CSUI.ToastPromiseOptions<T>! options) -> System.Threading.Tasks.Task<T>!
 Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.get -> bool
 Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.RowMenu.get -> System.Func<TKey, Iodine.CSUI.NativeMenu?>?
+Iodine.Headless.CSUI.Tree<T, TKey>.RowMenu.init -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.SelectOnRemoval.get -> bool
+Iodine.Headless.CSUI.Tree<T, TKey>.SelectOnRemoval.init -> void
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -419,6 +432,7 @@ static Iodine.Headless.CSUI.Components.Splitter.Root(Iodine.Headless.CSUI.Splitt
 static Iodine.Headless.CSUI.Components.Splitter.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<float>! size, float min = 0, float max = Infinity, float minRest = 0, float? usual = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Table<TKey>.Cell(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.Empty(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node

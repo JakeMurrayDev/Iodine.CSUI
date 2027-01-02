@@ -40,7 +40,7 @@ public static partial class Win
     /// <param name="rows">The items, in the order shown: those of the table.</param>
     /// <param name="columns">The columns, in order.</param>
     /// <param name="options">How the table looks and is named.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
+    /// <returns>The table's node, 240 pixels high unless the app sizes it or it <see cref="WinTableOptions{T}.Fills"/>.</returns>
     public static Node Table<T, TKey>(HL.Table<TKey> table, ListCollection<T, TKey> rows, ReadOnlySpan<WinColumn<T>> columns, WinTableOptions<T> options)
         where T : notnull
         where TKey : notnull
@@ -111,7 +111,7 @@ public static partial class Win
     /// <param name="key">The key of an item.</param>
     /// <param name="columns">The columns, in order.</param>
     /// <param name="options">How the table looks and is named.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
+    /// <returns>The table's node, 240 pixels high unless the app sizes it or it <see cref="WinTableOptions{T}.Fills"/>.</returns>
     public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, ReadOnlySpan<WinRowColumn<T>> columns,
         WinTableOptions<T> options)
         where T : notnull
@@ -174,11 +174,12 @@ public static partial class Win
         readonly Func<bool>?[] _hides;
         readonly Memo<float> _sheet;
         readonly Func<Length> _rowWidth;
-        readonly Node _root = Div().H(240).FlexCol().OverflowHidden();
+        readonly Node _root;
 
         public TableParts(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, WinTableColumn<T>[] columns, WinTableOptions<T> options)
         {
             (_table, _items, _columns, _options) = (table, items, columns, options);
+            _root = Pane(Div(), 0, 240, options.Fills).FlexCol().OverflowHidden();
             _widths = new Func<Length>[columns.Length];
             _hides = new Func<bool>?[columns.Length];
             for (int i = 0; i < columns.Length; i++)
@@ -231,8 +232,7 @@ public static partial class Win
             var head = Div().FlexCol().FlexNone().OverflowXScroll().Scrollbars(false).BorderB(1).BorderColor(WinColors.Divider).Child(Header());
             Together(head, body);
             _root.Children(head, _options.Empty is { } empty
-                ? Div().FlexCol().Flex1().MinH(0).Child(body).Show(() => _table.Rows.Count == 0, () =>
-                    Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().Child(empty()))
+                ? Div().FlexCol().Flex1().MinH(0).Child(body).Show(() => _table.Rows.Count == 0, () => Middle(empty()))
                 : body);
             if (Array.Exists(_columns, static c => c.Editor is not null))
             {

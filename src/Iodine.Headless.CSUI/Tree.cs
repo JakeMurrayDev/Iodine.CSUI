@@ -56,6 +56,18 @@ public sealed class Tree<T, TKey>
     /// <remarks>In a popup or dialog that Escape closes, the tree leaves Escape to it either way.</remarks>
     public bool EscapeClears { get; init; } = true;
 
+    /// <summary>Gets or initializes the context menu of an item, which the system draws: one function for them all.</summary>
+    /// <value>Makes the menu as it opens, given the item's key, or gives <see langword="null"/> for none now; or <see langword="null"/>,
+    /// the default, for no menus.</value>
+    /// <remarks>A secondary press selects the item first, unless it is selected, and the menu key opens the menu of the one that
+    /// has focus, as <see cref="SelectableList{TKey}.RowMenu"/> says.</remarks>
+    public Func<TKey, NativeMenu?>? RowMenu { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether an item that is removed leaves the selection, and another is selected if it was the last, as in a mail or file list after a delete.</summary>
+    /// <value><see langword="true"/> to select the one in its place then; otherwise, <see langword="false"/>, the default, and the
+    /// selection keeps the keys that went. See <see cref="SelectableList{TKey}.SelectOnRemoval"/>.</value>
+    public bool SelectOnRemoval { get; init; }
+
     /// <summary>Gets the behavior the tree is made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
@@ -65,6 +77,8 @@ public sealed class Tree<T, TKey>
         UsesVirtualFocus = UsesVirtualFocus,
         OnAction = OnAction,
         EscapeClears = EscapeClears,
+        RowMenu = RowMenu,
+        SelectOnRemoval = SelectOnRemoval,
     };
 
     /// <summary>Gets or sets where the rows lie, for paging: the virtual list they are rows of.</summary>

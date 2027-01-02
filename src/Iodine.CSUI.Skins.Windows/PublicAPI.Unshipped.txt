@@ -39,6 +39,20 @@ Iodine.CSUI.Skins.Windows.WinDialogButton<T>.Pressed.init -> void
 Iodine.CSUI.Skins.Windows.WinDialogButton<T>.Title.get -> string!
 Iodine.CSUI.Skins.Windows.WinDialogButton<T>.Title.init -> void
 Iodine.CSUI.Skins.Windows.WinDialogButton<T>.WinDialogButton(string! Title, System.Action<T>? Pressed = null, bool IsDefault = false) -> void
+Iodine.CSUI.Skins.Windows.WinListOptions
+Iodine.CSUI.Skins.Windows.WinListOptions.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinListOptions!
+Iodine.CSUI.Skins.Windows.WinListOptions.Empty.get -> System.Func<Iodine.CSUI.Node>?
+Iodine.CSUI.Skins.Windows.WinListOptions.Empty.init -> void
+Iodine.CSUI.Skins.Windows.WinListOptions.Equals(Iodine.CSUI.Skins.Windows.WinListOptions? other) -> bool
+Iodine.CSUI.Skins.Windows.WinListOptions.Fills.get -> bool
+Iodine.CSUI.Skins.Windows.WinListOptions.Fills.init -> void
+Iodine.CSUI.Skins.Windows.WinListOptions.Label.get -> string?
+Iodine.CSUI.Skins.Windows.WinListOptions.Label.init -> void
+Iodine.CSUI.Skins.Windows.WinListOptions.RowHeight.get -> float
+Iodine.CSUI.Skins.Windows.WinListOptions.RowHeight.init -> void
+Iodine.CSUI.Skins.Windows.WinListOptions.SelectionBoxes.get -> bool
+Iodine.CSUI.Skins.Windows.WinListOptions.SelectionBoxes.init -> void
+Iodine.CSUI.Skins.Windows.WinListOptions.WinListOptions() -> void
 Iodine.CSUI.Skins.Windows.WinTableColumn<T>
 Iodine.CSUI.Skins.Windows.WinTableColumn<T>.Align.get -> Iodine.CSUI.Alignment
 Iodine.CSUI.Skins.Windows.WinTableColumn<T>.Align.init -> void
@@ -68,6 +82,8 @@ Iodine.CSUI.Skins.Windows.WinTableOptions<T>.<Clone>$() -> Iodine.CSUI.Skins.Win
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Empty.get -> System.Func<Iodine.CSUI.Node>?
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Empty.init -> void
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Equals(Iodine.CSUI.Skins.Windows.WinTableOptions<T>? other) -> bool
+Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Fills.get -> bool
+Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Fills.init -> void
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Label.get -> string?
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.Label.init -> void
 Iodine.CSUI.Skins.Windows.WinTableOptions<T>.RowHeight.get -> float
@@ -82,6 +98,9 @@ override Iodine.CSUI.Skins.Windows.WinColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.
 override Iodine.CSUI.Skins.Windows.WinDialogButton<T>.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.Windows.WinDialogButton<T>.GetHashCode() -> int
 override Iodine.CSUI.Skins.Windows.WinDialogButton<T>.ToString() -> string!
+override Iodine.CSUI.Skins.Windows.WinListOptions.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Windows.WinListOptions.GetHashCode() -> int
+override Iodine.CSUI.Skins.Windows.WinListOptions.ToString() -> string!
 override Iodine.CSUI.Skins.Windows.WinRowColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinRowColumn<T>!
 override Iodine.CSUI.Skins.Windows.WinTableColumn<T>.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.Windows.WinTableColumn<T>.GetHashCode() -> int
@@ -105,6 +124,8 @@ static Iodine.CSUI.Skins.Windows.Win.DropDownButton(string! title, Iodine.CSUI.N
 static Iodine.CSUI.Skins.Windows.Win.DropDownButton(string! title, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.Flyout(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Top, Iodine.CSUI.Signal<bool>? open = null, Iodine.CSUI.Alignment align = Iodine.CSUI.Alignment.Center, System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>? initialFocus = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true, bool selectionBoxes = false) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.Skins.Windows.WinListOptions! options) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content, Iodine.CSUI.Skins.Windows.WinListOptions! options) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, bool selectionBoxes, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.MenuBar(Iodine.CSUI.NativeMenuBar! menus) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.MenuBarItem(Iodine.Headless.CSUI.Menubar! bar, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
@@ -123,6 +144,8 @@ static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, System.Fu
 static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, string! text, object! action) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.WinDialogButton<T>.operator !=(Iodine.CSUI.Skins.Windows.WinDialogButton<T>? left, Iodine.CSUI.Skins.Windows.WinDialogButton<T>? right) -> bool
 static Iodine.CSUI.Skins.Windows.WinDialogButton<T>.operator ==(Iodine.CSUI.Skins.Windows.WinDialogButton<T>? left, Iodine.CSUI.Skins.Windows.WinDialogButton<T>? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinListOptions.operator !=(Iodine.CSUI.Skins.Windows.WinListOptions? left, Iodine.CSUI.Skins.Windows.WinListOptions? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinListOptions.operator ==(Iodine.CSUI.Skins.Windows.WinListOptions? left, Iodine.CSUI.Skins.Windows.WinListOptions? right) -> bool
 static Iodine.CSUI.Skins.Windows.WinTableColumn<T>.operator !=(Iodine.CSUI.Skins.Windows.WinTableColumn<T>? left, Iodine.CSUI.Skins.Windows.WinTableColumn<T>? right) -> bool
 static Iodine.CSUI.Skins.Windows.WinTableColumn<T>.operator ==(Iodine.CSUI.Skins.Windows.WinTableColumn<T>? left, Iodine.CSUI.Skins.Windows.WinTableColumn<T>? right) -> bool
 static Iodine.CSUI.Skins.Windows.WinTableOptions<T>.operator !=(Iodine.CSUI.Skins.Windows.WinTableOptions<T>? left, Iodine.CSUI.Skins.Windows.WinTableOptions<T>? right) -> bool
