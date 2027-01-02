@@ -11,7 +11,7 @@ public enum ChangeReason : byte
     /// </summary>
     /// <remarks>It never stands for the app's own change, which is <see cref="ImperativeAction"/>.</remarks>
     None,
-    /// <summary>Specifies that the app made the change: it opened or closed a popup, or set, replaced or cleared a selection.</summary>
+    /// <summary>Specifies that the app made the change: it opened or closed a popup or a menu, or set, replaced or cleared a selection.</summary>
     /// <remarks>A handler that is to hear a person's changes alone leaves this one out.</remarks>
     ImperativeAction,
     /// <summary>Specifies that a trigger was pressed: a popup's trigger, a disclosure's, a context menu's press.</summary>

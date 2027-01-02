@@ -596,11 +596,11 @@ public sealed class NavigationMenu
                 return;
             }
 
-            Prepare(item, ChangeReason.None);
+            Prepare(item, ChangeReason.ImperativeAction);
             _syncing = true;
             try
             {
-                var d = new ChangeDetails(ChangeReason.None, trigger: item?.TriggerNode ?? default);
+                var d = new ChangeDetails(ChangeReason.ImperativeAction, trigger: item?.TriggerNode ?? default);
                 _store.Request(item is not null, ref d);
             }
             finally { _syncing = false; }
