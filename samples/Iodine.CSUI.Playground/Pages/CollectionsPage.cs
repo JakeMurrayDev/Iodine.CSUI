@@ -27,7 +27,7 @@ static class CollectionsPage
         "Lists, trees and tables made from data by key: a collection, a selection, and the behaviour that moves through " +
         "them, as each platform does. Pick a platform to see its conventions: what a plain press does, the modifier that " +
         "adds to a selection, where Tab goes, and how a dialog orders its buttons.",
-        Conventions(), ListBoxes(), Trees(), Tables(), LongList());
+        Conventions(), ListBoxes(), Trees(), Tables(), LongList(), Folders());
 
     static Node Conventions()
     {
@@ -165,5 +165,42 @@ static class CollectionsPage
             Kit.Row(
                 ListBox<int>.Root(collection, List, selection).H(300).W(240).P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Items"),
                 Kit.Stat("Chosen", t => t.Append(selection.Count))));
+    }
+
+    static Node Folders()
+    {
+        static IReadOnlyList<Fruit> Made(string folder) => [.. Enumerable.Range(1, 500).Select(i => new Fruit(i, $"{folder} {i}", ""))];
+        var folder = Signal("Invoice");
+        var items = Signal(Made("Invoice"));
+        void Show(string name)
+        {
+            using var _ = Reactive.BatchScope();
+            folder.Value = name;
+            items.Value = Made(name);
+        }
+
+        var collection = new ListCollection<Fruit, int>(() => items.Value, static f => f.Id, static f => f.Name);
+        var selection = new SelectionModel<int>(SelectionMode.Multiple);
+        void Delete() => items.Value = [.. items.Peek().Where(f => !selection.Keys.Contains(f.Id))];
+        var box = new Iodine.Headless.CSUI.ListBox<int>(collection, selection)
+        {
+            SelectOnRemoval = true,
+            RowMenu = key => new NativeMenu("",
+                NativeMenuItem.Run(selection.Count == 1 ? "Delete" : $"Delete {selection.Count} Files", Delete)),
+        };
+        var view = VirtualList<Fruit>(() => items.Value, 30, row => box.Item(Look(Div()).Child(Text(() => row.Item.Name)), row, static f => f.Id))
+            .StartsOverWith(() => folder.Value);
+        box.Layout = view;
+        return Kit.Section("Folders", "A right press selects the row it is on, and its menu acts on all that are selected. Once they are deleted, the one in their place is selected. " +
+            "Another folder starts at its top, and a deletion leaves the list where it is. The system draws the menu, so there is none on Linux.",
+            Kit.Row(
+                box.Root(view.Node.H(300).W(240).P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Files"))
+                    .Child(box.Empty(Kit.Note("No files left").P(10))),
+                Kit.Column(
+                    Kit.Button("Invoices", () => Show("Invoice")),
+                    Kit.Button("Letters", () => Show("Letter")),
+                    Kit.Button("Delete", Delete, () => selection.Count == 0),
+                    Kit.Button("Delete all", () => items.Value = []),
+                    Kit.Stat("Chosen", t => t.Append(selection.Count)))));
     }
 }

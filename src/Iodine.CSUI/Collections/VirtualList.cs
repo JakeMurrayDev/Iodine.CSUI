@@ -382,8 +382,10 @@ public static class ListLayoutExtensions
     /// <para>The list starts over each time <paramref name="subject"/> gives a value that isn't equal to the last one. More items
     /// of the same thing, or fewer, leave it where it is, as does its first value.</para>
     /// <para>An item asked for with <see cref="IListLayout.ScrollToIndex"/> in the change that brings the other thing shows, as
-    /// when a document opens at a line, whether it was asked for before or after the change. The items of the other thing should
-    /// come in that change too: a list that first shows the other thing and gets its items later is at its start by then.</para>
+    /// when a document opens at a line, whether it was asked for before or after the change.</para>
+    /// <para>Change the items in the same batch. Where they load first, empty the list until they come: with the last thing's items
+    /// still in it, a selectable list would take what comes for a change to those, and go to the item in the place of the one that
+    /// had focus.</para>
     /// </remarks>
     public static TLayout StartsOverWith<TLayout, TSubject>(this TLayout layout, Func<TSubject> subject)
         where TLayout : class, IListLayout
@@ -653,7 +655,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     (int Index, ScrollAlign Align, bool Animate)? _request;
     ListSubject? _subject;
 
-    /// <summary>Whether the list has gone back to its start, to show another thing, since it last made rows.</summary>
+    /// <summary>Whether the list has gone back to its start, to show another thing, and has made no rows of it yet, as while its items load.</summary>
     bool _startedOver;
 
     VirtualList(float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
@@ -1789,7 +1791,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return false;
         }
 
-        (_stale, _startedOver) = (false, false);
+        (_stale, _startedOver) = (false, _startedOver && _count == 0);
         if (!_settled)
         {
             (from, to) = Widened(from, to);

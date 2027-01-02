@@ -177,6 +177,50 @@ public sealed class StartOverTests
         ((VirtualList<int>)list.Layout!).Node.ScrollOffset.Y.Should().BeGreaterThan(5000);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Items_that_load_later_are_at_their_top_if_the_list_is_emptied_till_then(bool focused) => TestWindow.Run(() =>
+    {
+        var folder = Signal(0);
+        var files = Signal<IReadOnlyList<int>>([.. Enumerable.Range(0, 500)]);
+        var rows = new ListCollection<int, int>(() => files.Value, static k => k);
+        var list = new SelectableList<int>(rows);
+        Node elsewhere = default;
+        using var w = new TestWindow(() =>
+        {
+            var view = VirtualList<int>(() => rows.Items, 20, row => list.Row(Div().H(20), row, static k => k)).StartsOverWith(() => folder.Value);
+            list.Layout = view;
+            return Div().FlexCol().Children(elsewhere = Div().H(20).Focusable(), list.Root(view.Node.H(200)));
+        });
+        w.Draw().Click(list.RowOf(0)).Key(Key.End).Draw();
+        if (!focused)
+        {
+            w.Click(elsewhere);
+        }
+
+        using (Reactive.BatchScope())
+        {
+            folder.Value = 1;
+            files.Value = [];
+        }
+
+        w.Draw().Draw();
+        files.Value = [.. Enumerable.Range(1000, 500)];
+        w.Draw().Draw();
+        ((VirtualList<int>)list.Layout!).Node.ScrollOffset.Y.Should().Be(0);
+        list.FocusedIndex.Should().Be(0);
+        if (focused)
+        {
+            w.Key(Key.Down);
+            w.Focused.Should().Be(list.RowOf(1001));
+            return;
+        }
+
+        w.Key(Key.Tab);
+        w.Focused.Should().Be(list.RowOf(1000));
+    });
+
     sealed class Plain(int count) : IListLayout
     {
         public readonly List<int> Shown = [];

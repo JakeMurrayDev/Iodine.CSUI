@@ -42,7 +42,8 @@ static partial class MacPage
         var picked = new SelectionModel<int>(SelectionMode.Multiple);
         return Kit.Section("Segments, tabs, disclosure, lists and tables",
             "A segmented control is a radio group: one Tab stop, the arrows choosing. A selected row is blue while its list " +
-            "has focus and gray once focus leaves. Press Title or Time to sort the table.",
+            "has focus and gray once focus leaves. Press Title or Time to sort the table. The last list is its pane, without a box " +
+            "of its own: a right press on a song has a menu to take it out, and the list says so once none are left.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Row(
                     Mac.Segmented(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month"), (Span.Year, "Year")]),
@@ -61,6 +62,21 @@ static partial class MacPage
                         new MacColumn<Song>("Title", static x => Text(x.Title), 170, "title"),
                         new MacColumn<Song>("Artist", static x => Text(x.Artist), 140),
                         new MacColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 60, "time"),
-                    ], picked, sort, "Songs by time").W(400).H(180)))));
+                    ], picked, sort, "Songs by time").W(400).H(180)),
+                Div().FlexRow().W(420).H(150).Border(1).BorderColor(static t => t.Border).Children(
+                    Div().W(140).P(12).BorderR(1).BorderColor(static t => t.Border).Child(Text("Up next")),
+                    Queue()))));
+    }
+
+    static Node Queue()
+    {
+        var queue = Signal<IReadOnlyList<Song>>(Songs);
+        var songs = new ListCollection<Song, int>(() => queue.Value, static x => x.Id, static x => x.Title);
+        var list = new ListBox<int>(songs)
+        {
+            SelectOnRemoval = true,
+            RowMenu = id => new NativeMenu("", NativeMenuItem.Run("Remove from Up Next", () => queue.Value = [.. queue.Peek().Where(x => x.Id != id)])),
+        };
+        return Mac.List(list, songs, static x => Text(x.Title), new MacListOptions { Label = "Up next", Fills = true, Empty = static () => Text("Nothing is up next") });
     }
 }
