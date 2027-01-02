@@ -109,11 +109,10 @@ public static partial class Ios
     /// <param name="area">The area the menu opens over.</param>
     /// <param name="menu">The menu, whose <see cref="HL.MenuBase{TKey}.OnAction"/> does what items say.</param>
     /// <param name="items">Builds the menu's items, each time it opens.</param>
-    /// <returns>A node holding the area and its menu, to place where the area goes.</returns>
+    /// <returns><paramref name="area"/>, laid out as it was; the menu follows it.</returns>
     public static Node ContextMenu<TKey>(Node area, HL.ContextMenu<TKey> menu, Func<Node[]> items)
         where TKey : notnull =>
-        Div().FlexCol().Children(
-            menu.Trigger(area),
+        menu.Trigger(area).FollowedBy(
             menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin) }));
 
     /// <summary>Builds a menu item that does something when chosen, titled by its item's text in the menu's collection.</summary>
