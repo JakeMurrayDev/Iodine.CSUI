@@ -134,9 +134,9 @@ public enum AlignContent : byte
     SpaceAround,
 }
 
-/// <summary>Represents a dimension: auto, logical pixels, logical pixels that grow with the person's text, or a fraction of the parent's inner size.</summary>
+/// <summary>Represents a dimension: auto, logical pixels, logical pixels that grow with the person's text, characters of the node's font, or a fraction of the parent's inner size.</summary>
 /// <param name="Kind">The kind of length.</param>
-/// <param name="Value">The number of logical pixels, or the fraction of the parent's inner size; unused for auto.</param>
+/// <param name="Value">The number of logical pixels or of characters, or the fraction of the parent's inner size; unused for auto.</param>
 public readonly record struct Length(LengthKind Kind, float Value)
 {
     /// <summary>Represents an automatic length, which layout works out.</summary>
@@ -162,6 +162,18 @@ public readonly record struct Length(LengthKind Kind, float Value)
     /// <returns>The length.</returns>
     public static Length Text(float px) => new(LengthKind.Text, px);
 
+    /// <summary>Creates a length that is as long as a number of characters are wide in the font of the node that has it, as CSS's <c>ch</c>.</summary>
+    /// <remarks>
+    /// <para>A character is as wide as the node would draw a "0": in its family, weight and size, at the text size the person
+    /// asks for, and with its letter spacing. In a monospace font that is every letter, so <c>MinW(Length.Characters(1000))</c>
+    /// holds a line of 1,000 exactly. In another font it is a fair width for figures, and a rough one for words. Letters that
+    /// take two columns, as Chinese ones do, count as two.</para>
+    /// <para>Layout works it out, so nothing has to follow the font. As with any size, padding and border are inside it.</para>
+    /// </remarks>
+    /// <param name="count">The number of characters.</param>
+    /// <returns>The length.</returns>
+    public static Length Characters(float count) => new(LengthKind.Characters, count);
+
     /// <summary>Represents the whole of the parent's inner size.</summary>
     public static readonly Length Full = Fraction(1f);
 
@@ -177,7 +189,10 @@ public readonly record struct Length(LengthKind Kind, float Value)
     /// <summary>Resolves the length against a parent's size.</summary>
     /// <param name="parent">The parent's inner size, in logical pixels.</param>
     /// <param name="textScale">How large text is beside its usual size, which a length made with <see cref="Text"/> grows by.</param>
-    /// <returns>The length in logical pixels, or NaN when it isn't definite: auto, or a fraction of a size that isn't finite.</returns>
+    /// <returns>
+    /// The length in logical pixels, or NaN when it isn't definite: auto, a fraction of a size that isn't finite, or a number
+    /// of characters, which are as wide as the node's font makes them.
+    /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float Resolve(float parent, float textScale = 1) => Kind switch
     {
@@ -187,13 +202,19 @@ public readonly record struct Length(LengthKind Kind, float Value)
         _ => float.NaN,
     };
 
-    /// <summary>Resolves the length as a tree lays out. The tree's text scale is read only by a length that grows with text.</summary>
+    /// <summary>
+    /// Resolves the length of a node as its tree lays out. The tree's text scale is read only by a length that grows with
+    /// text, and the node's font only by one in characters.
+    /// </summary>
+    internal float Resolve(LayoutTree tree, float parent) => Resolve(tree, 0, parent);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal float Resolve(LayoutTree tree, float parent) => Kind switch
+    internal float Resolve(LayoutTree tree, int node, float parent) => Kind switch
     {
         LengthKind.Px => Value,
         LengthKind.Fraction => float.IsFinite(parent) ? parent * Value : float.NaN,
         LengthKind.Text => Value * tree.TextScale,
+        LengthKind.Characters => Value * tree.CharacterWidth(node),
         _ => float.NaN,
     };
 }
@@ -212,6 +233,9 @@ public enum LengthKind : byte
 
     /// <summary>Specifies a length in logical pixels at the usual text size, which grows with the text size the person asks for.</summary>
     Text,
+
+    /// <summary>Specifies a number of characters, each as wide as a "0" in the node's own font.</summary>
+    Characters,
 }
 
 /// <summary>Represents a shadow drawn under a box, or inside it.</summary>
@@ -483,6 +507,11 @@ public record struct Style
 
     /// <summary>Represents the box's size along its container's main axis before it grows or shrinks.</summary>
     public Length FlexBasis;
+
+    /// <summary>Whether one of the box's sizes is in characters, so that it depends on the font the box has or inherits.</summary>
+    internal readonly bool InCharacters =>
+        Width.Kind == LengthKind.Characters || Height.Kind == LengthKind.Characters || MinWidth.Kind == LengthKind.Characters || MinHeight.Kind == LengthKind.Characters
+        || MaxWidth.Kind == LengthKind.Characters || MaxHeight.Kind == LengthKind.Characters || FlexBasis.Kind == LengthKind.Characters;
 
     /// <summary>Represents the width of the border box over its height, used to work out one size from the other; 0 for none.</summary>
     public float AspectRatio;

@@ -135,10 +135,17 @@ public sealed unsafe class TextSystem : IDisposable
     readonly AtlasTile[] _recentTiles = new AtlasTile[1024];
     readonly bool[] _recentSet = new bool[1024];
     readonly Dictionary<(byte Font, float Size), (ushort Glyph, float Advance)> _ellipsis = new();
+    readonly CharacterSize[] _characters = new CharacterSize[CharacterSlots];
     LinePiece[] _pieces = new LinePiece[16];
     SpritePrim[] _run = new SpritePrim[64];
     int _runCount;
     byte[] _coverage = new byte[4096];
+
+    /// <summary>How many fonts' character widths are remembered. A window asks for one or two.</summary>
+    const int CharacterSlots = 16;
+
+    /// <summary>How wide a character was found to be in a font, a size and a spacing, and the registered fonts it was found with.</summary>
+    record struct CharacterSize(TextFont Font, float Size, float Spacing, float Width, int Registered);
 
     /// <summary>Represents the default line height as a multiple of the font size.</summary>
     internal const float LineHeightFactor = 1.3f;
@@ -295,6 +302,28 @@ public sealed unsafe class TextSystem : IDisposable
         float asc = inst.Ascender * s, desc = -inst.Descender * s;
         float baseline = MathF.Round((lh - (asc + desc)) / 2 + asc);
         return new LineMetrics(fontSize, width, baseline, lh);
+    }
+
+    /// <summary>Returns how wide a character is in a text style: the advance of a "0" and the space after it.</summary>
+    /// <remarks>
+    /// It is shaped as the style's text is, so a font's features, its optical sizes and the font that stands in for one
+    /// without figures all count. What was found is kept, so that every row in view may ask in every layout.
+    /// </remarks>
+    /// <param name="style">The text style.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    internal float CharacterWidth(in TextStyle style)
+    {
+        var font = style.Font;
+        float size = style.ShownSize, spacing = style.SpacingPx;
+        int registered = FontRegistry.Version;
+        int hash = (BitConverter.SingleToInt32Bits(size) >> 18) ^ (font.Family.Id * 7) ^ ((int)font.Weight >> 2) ^ (font.Italic ? 5 : 0);
+        ref var known = ref _characters[hash & (CharacterSlots - 1)];
+        if (known.Size != size || known.Spacing != spacing || known.Registered != registered || known.Font != font)
+        {
+            known = new CharacterSize(font, size, spacing, Shaper.Shape("0", font, size, spacing: spacing).Width, registered);
+        }
+
+        return known.Width;
     }
 
     /// <summary>Shapes a line of text in the default font, cached for a frame.</summary>

@@ -141,19 +141,19 @@ internal sealed partial class UiStore
         var natural = _contents[id].Natural;
         float aroundX = st.Padding.Horizontal + st.BorderWidths.Horizontal, aroundY = st.Padding.Vertical + st.BorderWidths.Vertical;
         float shape = !float.IsNaN(st.AspectRatio) && st.AspectRatio > 0 ? st.AspectRatio : natural.Height > 0 ? natural.Width / natural.Height : float.NaN;
-        float w = st.Width.Resolve(Tree, float.NaN), h = st.Height.Resolve(Tree, float.NaN);
+        float w = st.Width.Resolve(Tree, id, float.NaN), h = st.Height.Resolve(Tree, id, float.NaN);
         if (float.IsNaN(w))
         {
             w = float.IsNaN(h) || float.IsNaN(shape) ? natural.Width + aroundX : (h - aroundY) * shape + aroundX;
         }
 
-        w = Within(w, st.MinWidth.Resolve(Tree, float.NaN), st.MaxWidth.Resolve(Tree, float.NaN));
+        w = Within(w, st.MinWidth.Resolve(Tree, id, float.NaN), st.MaxWidth.Resolve(Tree, id, float.NaN));
         if (float.IsNaN(h))
         {
             h = float.IsNaN(shape) ? natural.Height + aroundY : (w - aroundX) / shape + aroundY;
         }
 
-        h = Within(h, st.MinHeight.Resolve(Tree, float.NaN), st.MaxHeight.Resolve(Tree, float.NaN));
+        h = Within(h, st.MinHeight.Resolve(Tree, id, float.NaN), st.MaxHeight.Resolve(Tree, id, float.NaN));
         return new Size(MathF.Max(0, w + st.Margin.Horizontal), MathF.Max(0, h + st.Margin.Vertical));
 
         static float Within(float size, float min, float max)
