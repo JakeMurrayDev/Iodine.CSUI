@@ -173,6 +173,33 @@ public sealed class RowMenuTests
     });
 
     [Fact]
+    public void A_button_that_comes_up_on_another_row_opens_that_ones_menu() => TestWindow.Run(() =>
+    {
+        using var s = new Screen();
+        s.Window.Press(s.List.RowOf(2), MouseButton.Right).Hover(s.List.RowOf(4)).Release(MouseButton.Right);
+        s.Opened.Should().Be("Row 4");
+        s.Selected.Should().Equal(4);
+    });
+
+    [Fact]
+    public void A_row_holds_a_menu_once_one_opens_there_and_from_the_start_only_where_the_system_asks_first() => TestWindow.Run(() =>
+    {
+        static int Holding(Screen s) => Enumerable.Range(1, 8).Count(k => s.List.RowOf(k).Store.MenuOf(s.List.RowOf(k).Id) is not null);
+        using (var s = new Screen())
+        {
+            s.Window.Click(s.List.RowOf(1)).Key(Key.Down).Hover(s.List.RowOf(4));
+            Holding(s).Should().Be(0);
+            s.Window.Click(s.List.RowOf(3), MouseButton.Right);
+            Holding(s).Should().Be(1);
+        }
+
+        using (var s = new Screen(PlatformKind.IOS))
+        {
+            Holding(s).Should().Be(8);
+        }
+    });
+
+    [Fact]
     public void Focus_on_a_button_in_the_row_stays_there_as_the_menu_key_opens_the_rows_menu() => TestWindow.Run(() =>
     {
         using var s = new Screen();

@@ -20,13 +20,8 @@ public sealed partial class SelectableList<TKey>
     {
         using (Reactive.UntrackScope())
         {
-            var row = by == PointerKind.Keyboard ? CurrentRow : default;
-            if (by != PointerKind.Keyboard && _root.IsAlive && PartOf(_root.Store.PressTargetIn(_root.Id), out var pressed) != RowPart.Apart && pressed is not null)
-            {
-                row = pressed.Node;
-            }
-
-            if (TryGetEntry(row, out var entry) && SelectForMenu(entry, by, Modifiers.None))
+            var row = by != PointerKind.Keyboard ? RowUnderPress() : TryGetEntry(CurrentRow, out var current) ? current : null;
+            if (row is { } entry && SelectForMenu(entry, by, Modifiers.None))
             {
                 key = entry.Key;
                 return true;
@@ -66,12 +61,40 @@ public sealed partial class SelectableList<TKey>
         return Selection.Replace(key, ref details);
     }
 
+    /// <summary>Whether a menu may be asked for before the list has heard a press for it, as iOS does, so that each row has to hold its menu from the start.</summary>
+    static bool MenusUnasked => OperatingSystem.IsIOS() || PlatformConventions.Current.Platform == PlatformKind.IOS;
+
+    /// <summary>
+    /// Gives a row the function that the window asks for its menu: the same for every row, as it finds the row by what is asked.
+    /// A row is given it when a menu is first to open there, as a node that holds a menu costs the window a record of its input.
+    /// </summary>
+    void HoldMenu(Node row) => row.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
+
+    /// <summary>The row under a press or its release, also where that is on a control in the row.</summary>
+    RowEntry? RowUnderPress() =>
+        _root.IsAlive && PartOf(_root.Store.PressTargetIn(_root.Id), out var row) != RowPart.Apart ? row : null;
+
     void PressedForMenu(MouseDownEvent e)
     {
         _extras!.By = e.Pointer;
-        if (PressedRow(out bool _) is { } row && !_root.Store.FindWindow(_root.Id)!.SystemAsksForMenus)
+        if (RowUnderPress() is not { } row)
+        {
+            return;
+        }
+
+        HoldMenu(row.Node);
+        if (PressedRow(out bool _) == row && !_root.Store.FindWindow(_root.Id)!.SystemAsksForMenus)
         {
             SelectForMenu(row, e.Pointer, e.Modifiers);
+        }
+    }
+
+    /// <summary>Where a menu opens as the button comes up, it is that of the row under the pointer then.</summary>
+    void ReleasedForMenu()
+    {
+        if (RowUnderPress() is { } row)
+        {
+            HoldMenu(row.Node);
         }
     }
 
@@ -111,6 +134,7 @@ public sealed partial class SelectableList<TKey>
         var row = CurrentRow;
         if (row.IsAlive && window.Sees(row))
         {
+            HoldMenu(row);
             return !row.Contains(focused) && window.ShowMenuOf(row);
         }
 
@@ -133,6 +157,7 @@ public sealed partial class SelectableList<TKey>
 
         if (shows)
         {
+            HoldMenu(row);
             window!.ShowMenuOf(row);
         }
     }

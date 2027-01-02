@@ -855,9 +855,9 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         }
 
         node.OnAccessAction(AccessAction.Click, _clicked ??= Clicked);
-        if (RowMenu is not null)
+        if (RowMenu is not null && MenusUnasked)
         {
-            node.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
+            HoldMenu(node);
         }
 
         return node;
@@ -903,6 +903,11 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <summary>A finger chooses as it lifts, from the item it pressed: until then it may be scrolling the list.</summary>
     void ReleasedIn(MouseUpEvent e)
     {
+        if (e.Button == MouseButton.Right && RowMenu is not null)
+        {
+            ReleasedForMenu();
+        }
+
         if (TryTakeTouched(e.PointerId, out var touched) && !e.IsCanceled && PressedRow(out bool box) == touched.Row && box == touched.Box
             && Eq.Equals(touched.Row.Key, touched.Key))
         {
