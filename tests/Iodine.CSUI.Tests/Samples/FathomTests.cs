@@ -264,24 +264,45 @@ public sealed class FathomTests
     });
 
     [Fact]
+    public void Lines_chosen_with_the_keyboard_are_staged_by_their_keys() => Run(s =>
+    {
+        s.ShowChanges();
+        var diff = s.Changes.Diff;
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = diff.File.Value!.Path;
+        s.W.Key("secondary-shift-l");
+        s.Settle();
+        s.Git("diff", "--cached", "--", path).Should().BeEmpty("no lines are chosen");
+
+        int added = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+        s.W.Click(s.At(diff, added, 0));
+        s.W.Key(Key.Down, Modifiers.Shift).Key("secondary-shift-l");
+        s.Settle();
+        s.Workspace.Problem.Value.Should().BeNull();
+        s.Git("diff", "--cached", "--numstat", "--", path).Should().StartWith("1\t0\t");
+    });
+
+    [Fact]
     public void A_hunk_is_staged_and_unstaged_by_its_button() => Run(s =>
     {
         s.ShowChanges();
         s.W.Click(s.File("modified "));
         s.Settle();
         string path = s.Changes.Diff.File.Value!.Path;
-        int hunks = s.W.QueryAll(Role.Button, "Stage Hunk").Count;
+        int hunks = s.W.QueryAll(Role.Button, "Stage Hunk at Line", exact: false).Count;
         hunks.Should().BeGreaterThan(1);
-        s.W.Click(s.W.QueryAll(Role.Button, "Stage Hunk")[0]);
+        s.W.QueryAll(Role.Button, "Stage Hunk at Line", exact: false).Select(static b => b.Name).Should().OnlyHaveUniqueItems();
+        s.W.Click(s.W.QueryAll(Role.Button, "Stage Hunk at Line", exact: false)[0]);
         s.Settle();
-        s.W.QueryAll(Role.Button, "Stage Hunk").Should().HaveCount(hunks - 1);
+        s.W.QueryAll(Role.Button, "Stage Hunk at Line", exact: false).Should().HaveCount(hunks - 1);
         s.Git("diff", "--cached", "--unified=3", "--", path).Split("\n@@ ").Should().HaveCount(2);
 
         s.W.Click(s.W.Get(Role.ListBox, "Staged").QueryAll(Role.Option).First(n => n.Name.Contains(Path.GetFileName(path), StringComparison.Ordinal)));
         s.Settle();
         s.Changes.Diff.Source.Should().Be(DiffSource.Staged);
-        s.W.QueryAll(Role.Button, "Unstage Hunk").Should().ContainSingle("the same file is in both lists, and this is the staged one");
-        s.W.Click(s.W.QueryAll(Role.Button, "Unstage Hunk")[0]);
+        s.W.QueryAll(Role.Button, "Unstage Hunk at Line", exact: false).Should().ContainSingle("the same file is in both lists, and this is the staged one");
+        s.W.Click(s.W.QueryAll(Role.Button, "Unstage Hunk at Line", exact: false)[0]);
         s.Settle();
         s.Git("diff", "--cached", "--", path).Should().BeEmpty();
     });

@@ -146,6 +146,8 @@ sealed class App(TextSystem text, string? dataFolder)
             new NativeMenu("Repository",
                 NativeMenuItem.For("Stage Selected Files", new StageChosen()),
                 NativeMenuItem.For("Unstage Selected Files", new UnstageChosen()),
+                NativeMenuItem.For("Stage Selected Lines", new StageLines())
+                    .Label(() => workspace.Changes.Diff.Source == DiffSource.Staged ? "Unstage Selected Lines" : "Stage Selected Lines"),
                 NativeMenuItem.For("Discard Changes…", new DiscardChosen()),
                 NativeMenuItem.Separator(),
                 NativeMenuItem.For("Commit", new CommitStaged()),

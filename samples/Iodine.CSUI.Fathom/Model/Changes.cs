@@ -119,6 +119,17 @@ sealed class Changes
         }
     }
 
+    /// <summary>Whether lines are selected in the diff that can be staged, or unstaged.</summary>
+    public bool CanMoveLinesChosen => TakesParts && Diff.ChosenLines is not null;
+
+    public void MoveLinesChosen()
+    {
+        if (Diff.ChosenLines is var (first, end))
+        {
+            MoveLines(first, end);
+        }
+    }
+
     public void MoveHunk(int line)
     {
         if (Diff.Document is { } document)

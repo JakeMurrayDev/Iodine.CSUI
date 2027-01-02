@@ -18,6 +18,6 @@ static class WelcomeView
             Text("Open a folder with a Git repository, or drop one here").TextColor(static t => t.TextMuted),
             Mac.Button("Open Repository…", MacButtonRole.Default).OnClick(_ => choose()))
             .Show(() => problem.Value, static said => Text(said).TextColor(static t => t.Danger).TextCenter())
-            .Child(list.WFull().Flex1().MinH(0).H(Length.Auto).Hidden(() => recent.Folders.Count == 0));
+            .Child(list.WFull().Flex1().Hidden(() => recent.Folders.Count == 0));
     }
 }

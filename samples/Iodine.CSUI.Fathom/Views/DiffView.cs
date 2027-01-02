@@ -23,7 +23,13 @@ static class DiffView
         var width = Memo(() => Length.Characters(diff.Read > 0 ? diff.Document!.Widest : 0));
         var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width)).StartsOverWith(() => diff.Document);
         diff.Selection.Layout = list;
-        return Div().Flex1().MinH(0).FlexCol().Children(
+        var view = Div().Flex1().MinH(0).FlexCol();
+        if (changes is not null)
+        {
+            view.OnAction<StageLines>(_ => changes.MoveLinesChosen(), () => changes.CanMoveLinesChosen);
+        }
+
+        return view.Children(
             Head(diff, changes),
             Div().Flex1().MinH(0).FlexCol().Children(
                 diff.Selection.Root(list.Node.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),
@@ -49,14 +55,8 @@ static class DiffView
         {
             string Verb() => diff.Source == DiffSource.Staged ? "Unstage" : "Stage";
             head.Child(Mac.Button(Text(() => Verb() + " Selected Lines"), size: MacControlSize.Small).FlexNone()
-                .Hidden(() => !changes.TakesParts || diff.ChosenLines is null)
-                .OnClick(_ =>
-                {
-                    if (diff.ChosenLines is var (first, end))
-                    {
-                        changes.MoveLines(first, end);
-                    }
-                }));
+                .Hidden(() => !changes.CanMoveLinesChosen)
+                .OnClick(_ => changes.MoveLinesChosen()));
         }
 
         return head;
@@ -113,6 +113,7 @@ static class DiffView
         {
             gutter.Child(Mac.Button(Text(() => diff.Source == DiffSource.Staged ? "Unstage Hunk" : "Stage Hunk").Font(FontFamily.SystemUI), size: MacControlSize.Mini)
                 .Absolute().Start(6).Top(1)
+                .DefaultLabel(b => b.Append(diff.Source == DiffSource.Staged ? "Unstage Hunk" : "Stage Hunk").Append(" at Line ").Append(line.Value.Line.New))
                 .Hidden(() => line.Value.Line.Kind != DiffLineKind.Hunk || !changes.TakesParts)
                 .OnClick(_ => changes.MoveHunk(row.Item)));
         }

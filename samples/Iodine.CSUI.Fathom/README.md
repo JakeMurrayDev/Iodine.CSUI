@@ -14,7 +14,7 @@ It stages, commits and throws changes away. It doesn't push, pull, merge or reba
 
 - **⌘2** shows the history with its graph, and **⌘F** searches it.
 - **⌘1** shows what is staged and what isn't. Double-click a file to move it to the other list.
-- **Drag over lines of a diff** to stage those alone, or to copy them with **⌘C**.
+- **Drag over lines of a diff** to stage those alone with **⌘⇧L**, or to copy them with **⌘C**.
 - **⌘⏎** commits what is staged. **⌘⌫** throws a file's changes away, after asking.
 
 [Every key and flag](../../docs/running.md#fathom), with `--make`, `--measure`, `--smoke` and `--soak`.
@@ -31,4 +31,4 @@ It stages, commits and throws changes away. It doesn't push, pull, merge or reba
 
 The commits and diffs are read on background threads, and show from the first ones while the rest are read.
 
-[What it measured](../../docs/performance/fathom.md) has the limits set beforehand and which of them held. Its tests check [the window](../../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) and [the reading of git](../../tests/Iodine.CSUI.Tests/Samples/FathomGitTests.cs).
+[What it measured](../../docs/performance/fathom.md) has the limits set beforehand and which of them held. [The workaround audit](WORKAROUND_AUDIT.md) has what its first version worked around, and what the framework does instead now. Its tests check [the window](../../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) and [the reading of git](../../tests/Iodine.CSUI.Tests/Samples/FathomGitTests.cs).

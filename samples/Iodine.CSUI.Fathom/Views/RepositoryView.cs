@@ -11,6 +11,7 @@ sealed record ReadAgain;
 sealed record CommitStaged;
 sealed record StageChosen;
 sealed record UnstageChosen;
+sealed record StageLines;
 sealed record DiscardChosen;
 sealed record CopyHash;
 
@@ -53,6 +54,7 @@ sealed class RepositoryView
         .Bind("secondary-enter", new CommitStaged())
         .Bind("secondary-shift-s", new StageChosen())
         .Bind("secondary-shift-u", new UnstageChosen())
+        .Bind("secondary-shift-l", new StageLines())
         .Bind("secondary-backspace", new DiscardChosen())
         .Bind("secondary-shift-c", new CopyHash());
 
