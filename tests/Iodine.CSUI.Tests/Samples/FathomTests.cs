@@ -283,6 +283,90 @@ public sealed class FathomTests
         s.Git("diff", "--cached", "--numstat", "--", path).Should().StartWith("1\t0\t");
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Asking_twice_stages_lines_once_where_a_file_repeats_itself(bool hunk) => Run(s =>
+    {
+        const string Name = "repeats.txt";
+        File.WriteAllText(s.PathOf(Name), string.Concat(Enumerable.Repeat("begin\n  one\n  two\n  three\nend\n\n", 12)));
+        s.Git("add", Name);
+        s.Git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "repeats", "--", Name);
+        var lines = File.ReadAllLines(s.PathOf(Name)).ToList();
+        lines.Insert(8, "  ADDED");
+        File.WriteAllText(s.PathOf(Name), string.Join('\n', lines) + "\n");
+        s.Workspace.Refresh();
+        s.Settle().ShowChanges();
+        s.W.Click(s.File(Name));
+        s.Settle();
+        var diff = s.Changes.Diff;
+        if (hunk)
+        {
+            var button = s.W.Get(Role.Button, "Stage Hunk at Line", exact: false);
+            s.W.Click(button).Click(button).Click(button);
+        }
+        else
+        {
+            int added = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+            s.W.Drag(s.At(diff, added, 0), s.At(diff, added, 5));
+            s.W.Key("secondary-shift-l").Key("secondary-shift-l");
+        }
+
+        s.Settle();
+        s.Workspace.Problem.Value.Should().BeNull();
+        s.Git("diff", "--cached", "--numstat", "--", Name).Should().StartWith("1\t0\t");
+        s.Git("diff", "--", Name).Should().BeEmpty("what is staged is what the file has");
+    });
+
+    [Fact]
+    public void Lines_that_git_refused_to_stage_can_be_staged_again() => Run(s =>
+    {
+        s.ShowChanges();
+        var diff = s.Changes.Diff;
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = diff.File.Value!.Path;
+        int added = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+        s.W.Drag(s.At(diff, added, 0), s.At(diff, added, 5));
+        string held = s.PathOf(Path.Combine(".git", "index.lock"));
+        File.WriteAllText(held, "");
+        s.W.Key("secondary-shift-l");
+        s.Settle();
+        s.Workspace.Problem.Value.Should().NotBeNull("another git holds the index");
+        File.Delete(held);
+        s.W.Click(s.W.Get(Role.Button, "OK"));
+        s.Settle();
+        s.W.Key("secondary-shift-l");
+        s.Settle();
+        s.Git("diff", "--cached", "--numstat", "--", path).Should().StartWith("1\t0\t");
+    });
+
+    [Fact]
+    public void Chosen_lines_are_staged_by_their_keys_wherever_focus_is_on_the_page_and_not_from_another() => Run(s =>
+    {
+        s.ShowChanges();
+        var diff = s.Changes.Diff;
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = diff.File.Value!.Path;
+        int added = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+        s.W.Drag(s.At(diff, added, 0), s.At(diff, added, 5));
+        string before = s.Git("diff", "--cached", "--name-only");
+        s.W.Key("secondary-2");
+        s.Settle();
+        s.W.Key("secondary-shift-l").Key("secondary-shift-s").Key("secondary-backspace");
+        s.Settle();
+        s.Git("diff", "--cached", "--name-only").Should().Be(before, "the files and lines chosen don't show");
+        s.Changes.Discarding.Value.Should().BeNull();
+
+        s.ShowChanges();
+        s.W.Click(s.W.Get(Role.TextArea, "Commit message"));
+        s.W.Get(Role.Button, "Stage Selected Lines").Should().NotBeNull();
+        s.W.Key("secondary-shift-l");
+        s.Settle();
+        s.Git("diff", "--cached", "--numstat", "--", path).Should().StartWith("1\t0\t");
+    });
+
     [Fact]
     public void A_hunk_is_staged_and_unstaged_by_its_button() => Run(s =>
     {
@@ -464,6 +548,83 @@ public sealed class FathomTests
         s.Settle();
         s.Changes.Staged.Chosen.Should().Be(s.Changes.Staged.Files[0], "the other list has the only files there are");
         s.W.GetByText("Everything is staged or committed").Should().NotBeNull();
+    });
+
+    [Fact]
+    public void A_file_is_chosen_when_every_file_about_the_chosen_one_went_at_once() => Run(s =>
+    {
+        s.Git("stash", "-u", "-q");
+        File.WriteAllText(s.PathOf("first.txt"), "x\n");
+        s.Workspace.Refresh();
+        s.Settle().ShowChanges();
+        s.Changes.Unstaged.Chosen!.Path.Should().Be("first.txt");
+
+        File.Move(s.PathOf("first.txt"), s.PathOf("second.txt"));
+        s.Workspace.Refresh();
+        s.Settle();
+        s.Changes.Unstaged.Chosen!.Path.Should().Be("second.txt");
+        s.Changes.Diff.File.Value!.Path.Should().Be("second.txt");
+        s.W.Key("secondary-shift-s");
+        s.Settle();
+        s.Git("diff", "--cached", "--name-only").Should().Be("second.txt");
+        s.Changes.Staged.Chosen!.Path.Should().Be("second.txt", "the other list has the only file there is");
+    });
+
+    [Fact]
+    public void A_list_that_empties_leaves_what_is_chosen_in_the_other() => Run(s =>
+    {
+        s.ShowChanges();
+        string kept = s.Changes.Unstaged.Files[2].Path;
+        s.W.Click(s.W.Get(Role.ListBox, "Staged").QueryAll(Role.Option)[0]);
+        s.W.Click(s.W.Get(Role.ListBox, "Not Staged").QueryAll(Role.Option)[2], MouseButton.Left, PlatformConventions.Current.ToggleModifier);
+        s.Settle();
+        s.Changes.Staged.AllChosen.Count.Should().Be(1);
+        s.Git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "all of it");
+        s.Workspace.Refresh();
+        s.Settle();
+        s.Changes.Staged.Files.Should().BeEmpty();
+        s.Changes.Unstaged.AllChosen.Should().ContainSingle().Which.Path.Should().Be(kept);
+        s.Changes.Diff.File.Value!.Path.Should().Be(kept);
+    });
+
+    [Fact]
+    public void A_commit_shows_nothing_of_the_one_before_once_none_was_chosen() => Run(s =>
+    {
+        var rows = s.W.QueryAll(Role.Row).Where(static r => r.Name.Length > 0).ToArray();
+        s.W.Click(rows[3]);
+        s.Settle();
+        string first = s.History.Selected!;
+        s.History.Details!.Hash.Should().Be(first);
+        s.W.Click(rows[3], MouseButton.Left, PlatformConventions.Current.ToggleModifier);
+        s.Settle();
+        s.History.Selected.Should().BeNull();
+        s.History.Details.Should().BeNull();
+
+        s.W.Click(rows[4]);
+        s.W.Draw();
+        s.History.Selected.Should().NotBe(first);
+        s.History.Details.Should().BeNull("the commit chosen isn't read yet");
+        s.History.Files.Files.Should().BeEmpty();
+        s.Settle();
+        s.History.Details!.Hash.Should().Be(s.History.Selected);
+
+        s.W.Click(rows[3]);
+        s.W.Draw();
+        s.History.Details!.Hash.Should().NotBe(s.History.Selected, "the one before shows until then, so that the pane doesn't flicker");
+    });
+
+    [Fact]
+    public void The_dividers_say_how_far_they_go() => Run(s =>
+    {
+        foreach (string name in new[] { "Commits' height", "Unstaged files' height" })
+        {
+            var divider = s.W.Get(Role.Separator, name);
+            double most = divider.Range!.Value.Max;
+            divider.Node.Focus();
+            s.W.Key(Key.End).Draw();
+            s.W.Get(Role.Separator, name).Range!.Value.Value.Should().Be(most);
+            s.ShowChanges();
+        }
     });
 
     [Fact]

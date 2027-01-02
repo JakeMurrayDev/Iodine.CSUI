@@ -49,6 +49,9 @@ public static class RowParts
 internal interface IRowHolder
 {
     bool IsRow(Node node);
+
+    /// <summary>The item whose row a node is in, or null for none, in <paramref name="spare"/> if that can hold it.</summary>
+    ItemInList? ItemAround(Node node, ItemInList? spare);
 }
 
 internal sealed partial class UiStore
@@ -100,5 +103,24 @@ internal sealed partial class UiStore
         }
 
         return false;
+    }
+
+    /// <summary>The item of the innermost list that a node is in a row of, or null for none.</summary>
+    internal ItemInList? ItemAround(Node node, ItemInList? spare)
+    {
+        if (_rowHolders is not { Count: > 0 } holders)
+        {
+            return null;
+        }
+
+        for (var n = node.Parent; n.IsAlive; n = n.Parent)
+        {
+            if (holders.TryGetValue(n, out var holder) && holder.ItemAround(node, spare) is { } item)
+            {
+                return item;
+            }
+        }
+
+        return null;
     }
 }

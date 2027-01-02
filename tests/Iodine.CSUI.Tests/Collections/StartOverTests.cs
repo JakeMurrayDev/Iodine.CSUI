@@ -377,6 +377,136 @@ public sealed class StartOverTests
         s.Above.Should().Be(0, "starting over was asked for last");
     });
 
+    [Theory]
+    [InlineData(20, false)]
+    [InlineData(21, false)]
+    [InlineData(20, true)]
+    [InlineData(21, true)]
+    public void The_item_with_focus_doesnt_pull_the_list_from_the_top_of_another_thing_it_is_in_too(float estimate, bool grows) => TestWindow.Run(() =>
+    {
+        var items = Signal<int[]>([.. Enumerable.Range(100, 200)]);
+        var shown = Signal(0);
+        var label = Signal("a");
+        var list = new SelectableList<int>(new ListCollection<int, int>(() => items.Value, static k => k), new SelectionModel<int>(SelectionMode.Multiple));
+        Node root = default;
+        using var w = new TestWindow(() =>
+        {
+            var rows = VirtualList<int>(() => items.Value, estimate, row => list.Row(Div().H(20), row, static k => k)).StartsOverWith(() => shown.Value);
+            list.Layout = rows;
+            return Div().FlexCol().Children(root = list.Root(rows.Node.H(200)), Text(() => label.Value));
+        }, new Size(300, 300));
+        w.Draw();
+        root.ScrollTo(new Point(0, 1100));
+        w.Draw().Draw().Click(list.RowOf(157)).Draw();
+        list.Selected.Should().Equal(157);
+
+        using (Reactive.BatchScope())
+        {
+            shown.Value++;
+            items.Value = [.. Enumerable.Range(130, 200)];
+        }
+
+        w.Draw();
+        root.ScrollOffset.Y.Should().Be(0);
+        if (grows)
+        {
+            items.Value = [.. Enumerable.Range(130, 201)];
+        }
+
+        label.Value = "two\nlines";
+        w.Draw().Draw();
+        root.ScrollOffset.Y.Should().Be(0);
+        root.Contains(w.Focused).Should().BeTrue();
+        w.Key(Key.Down).Draw().Draw();
+        list.Selected.Should().Equal(158);
+        root.Contains(w.Focused).Should().BeTrue();
+        root.ScrollOffset.Y.Should().BeGreaterThan(0, "the arrow key shows the item it goes to");
+    });
+
+    [Theory]
+    [InlineData(20, false, false)]
+    [InlineData(20, true, false)]
+    [InlineData(20, true, true)]
+    [InlineData(24, false, false)]
+    [InlineData(24, true, false)]
+    [InlineData(24, true, true)]
+    public void An_item_that_goes_right_after_the_change_leaves_the_list_at_its_top(float estimate, bool selects, bool byMenu) => TestWindow.Run(() =>
+    {
+        var items = Signal<int[]>([.. Enumerable.Range(0, 200)]);
+        var shown = Signal(0);
+        var list = new SelectableList<int>(new ListCollection<int, int>(() => items.Value, static k => k), new SelectionModel<int>(SelectionMode.Multiple))
+        {
+            SelectOnRemoval = selects,
+            RowMenu = k => new NativeMenu("", NativeMenuItem.Run("Remove", () => items.Value = [.. items.Peek().Where(i => i != k)])),
+        };
+        Node root = default;
+        VirtualList<int> rows = null!;
+        using var w = new TestWindow(() =>
+        {
+            rows = VirtualList<int>(() => items.Value, estimate, row => list.Row(Div().H(() => estimate == 20 ? 20 : 16 + row.Item % 5 * 6), row, static k => k)).StartsOverWith(() => shown.Value);
+            list.Layout = rows;
+            return root = list.Root(rows.Node.H(200));
+        }, new Size(300, 300));
+        w.Draw();
+        root.ScrollTo(new Point(0, 1400));
+        w.Draw().Draw();
+        int key = list.Collection.KeyAt(rows.Rendered.First + 8);
+        w.Click(list.RowOf(key), byMenu ? MouseButton.Right : MouseButton.Left).Draw();
+        list.Selected.Should().Equal(key);
+
+        shown.Value++;
+        if (byMenu)
+        {
+            w.Host.Menus[^1].Menu.Items[0].Run!();
+        }
+        else
+        {
+            items.Value = [.. items.Peek().Where(i => i != key)];
+        }
+
+        w.Draw();
+        root.ScrollOffset.Y.Should().Be(0);
+        w.Draw().Draw();
+        root.ScrollOffset.Y.Should().Be(0);
+        list.Selected.Should().BeEmpty("nothing in it is in the place of what was");
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_list_waiting_for_the_row_in_the_place_of_one_that_went_starts_over_too(bool varies, bool selects) => TestWindow.Run(() =>
+    {
+        var items = Signal<int[]>([.. Enumerable.Range(0, 200)]);
+        var shown = Signal(0);
+        var list = new SelectableList<int>(new ListCollection<int, int>(() => items.Value, static k => k), new SelectionModel<int>(SelectionMode.Multiple)) { SelectOnRemoval = selects };
+        Node root = default, before = default;
+        using var w = new TestWindow(() =>
+        {
+            var rows = VirtualList<int>(() => items.Value, varies ? 24 : 20, row => list.Row(Div().H(() => varies ? 16 + (row.Item % 5 * 6) : 20), row, static k => k)).StartsOverWith(() => shown.Value);
+            list.Layout = rows;
+            return Div().FlexCol().Children(before = Div().H(20).Focusable(), root = list.Root(rows.Node.H(200)));
+        }, new Size(300, 300));
+        w.Draw();
+        root.ScrollTo(new Point(0, 1400));
+        w.Draw().Draw().Click(new Point(100, 120)).Draw();
+        int key = list.Collection.KeyAt(list.FocusedIndex);
+        root.ScrollTo(new Point(0, 2800));
+        w.Draw().Draw();
+        items.Value = [.. items.Peek().Where(i => i != key)];
+        list.RowOf(list.Collection.KeyAt(list.FocusedIndex)).IsAlive.Should().BeFalse("its row comes with the next frame");
+        shown.Value++;
+        w.Draw();
+        root.ScrollOffset.Y.Should().Be(0);
+        root.Contains(w.Focused).Should().BeTrue();
+
+        before.Focus();
+        w.Draw().Key(Key.Tab).Draw().Draw();
+        root.Contains(w.Focused).Should().BeTrue();
+        root.ScrollOffset.Y.Should().BeGreaterThan(0, "a person who comes to the list is shown the item that has focus");
+    });
+
     [Fact]
     public void A_chat_that_changes_twice_in_one_batch_opens_at_its_end() => TestWindow.Run(() =>
     {

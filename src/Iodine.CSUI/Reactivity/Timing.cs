@@ -710,7 +710,7 @@ internal sealed class SourceLoad<TSource, T>
     readonly Func<TSource, AsyncContext, Task<T>> _fetch;
     readonly TimeSpan _delay;
     readonly Func<CancellationToken, Task<T>> _load;
-    Owner _owner;
+    Owner _owner, _loads;
     TSource? _source;
     Ticker? _wait;
     int _awaited;
@@ -755,7 +755,7 @@ internal sealed class SourceLoad<TSource, T>
     Task<T> Load(CancellationToken cancel)
     {
         _wait?.Stop();
-        return AsyncRunner.Load(_owner, _source!, _fetch, cancel);
+        return AsyncRunner.Load(_owner, ref _loads, _source!, _fetch, cancel);
     }
 
     internal void Dispose()
@@ -1086,8 +1086,8 @@ public static partial class UI
     public static Resource<T> Resource<T>(Func<AsyncContext, Task<T>> fetch)
     {
         ArgumentNullException.ThrowIfNull(fetch);
-        var owner = Graph.Current.CurrentOwnerHandle;
-        return Resource<T>(cancel => AsyncRunner.Load(owner, fetch, static (f, ctx) => f(ctx), cancel));
+        Owner owner = Graph.Current.CurrentOwnerHandle, loads = default;
+        return Resource<T>(cancel => AsyncRunner.Load(owner, ref loads, fetch, static (f, ctx) => f(ctx), cancel));
     }
 }
 

@@ -66,6 +66,8 @@ sealed class RepositoryView
         var history = _workspace.History;
         history.Follow();
         changes.Follow();
+        // what is chosen on a page that doesn't show isn't meant
+        bool Changing() => _workspace.Page == Page.Changes;
 
         var content = Div().Flex1().MinH(0).FlexCol().Bg(static t => t.Background).Children(
             Bar(),
@@ -76,9 +78,10 @@ sealed class RepositoryView
             .OnAction<FindCommit>(_ => Find())
             .OnAction<ReadAgain>(_ => _workspace.Refresh())
             .OnAction<CommitStaged>(_ => changes.Commit(), () => changes.CanCommit)
-            .OnAction<StageChosen>(_ => changes.StageChosen(), () => changes.Unstaged.AllChosen.Count > 0)
-            .OnAction<UnstageChosen>(_ => changes.UnstageChosen(), () => changes.Staged.AllChosen.Count > 0)
-            .OnAction<DiscardChosen>(_ => changes.AskToDiscard(), () => changes.CanDiscardChosen)
+            .OnAction<StageChosen>(_ => changes.StageChosen(), () => Changing() && changes.Unstaged.AllChosen.Count > 0)
+            .OnAction<UnstageChosen>(_ => changes.UnstageChosen(), () => Changing() && changes.Staged.AllChosen.Count > 0)
+            .OnAction<StageLines>(_ => changes.MoveLinesChosen(), () => Changing() && changes.CanMoveLinesChosen)
+            .OnAction<DiscardChosen>(_ => changes.AskToDiscard(), () => Changing() && changes.CanDiscardChosen)
             .OnAction<CopyHash>(_ => _workspace.Copy(history.Selected), () => history.Selected is not null)
             .Children(
                 Mac.SplitView(

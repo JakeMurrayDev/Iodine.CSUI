@@ -1183,19 +1183,20 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRo
         if (has && _hasFocused)
         {
             went = !Eq.Equals(next, was);
-            if (!went)
+            var held = (went || over) && _root.IsAlive ? _root.FocusedInWindow() : default;
+            bool holds = held.IsAlive && _root.Contains(held), sent = over || went && IsSent;
+            if (went)
             {
-                NotePlace(at);
+                MakeCurrent(next, at, reveal: !sent && (holds || UsesVirtualFocus && _focusIn));
             }
             else
             {
-                var held = _root.IsAlive ? _root.FocusedInWindow() : default;
-                bool holds = held.IsAlive && _root.Contains(held), sent = IsSent;
-                MakeCurrent(next, at, reveal: !sent && (holds || UsesVirtualFocus && _focusIn));
-                if (sent && holds && !UsesVirtualFocus && !(RowOf(next) is { IsAlive: true } row && Shows(row, next)))
-                {
-                    WaitOnRoot();
-                }
+                NotePlace(at);
+            }
+
+            if (sent && holds && !UsesVirtualFocus && !(RowOf(next) is { IsAlive: true } row && Shows(row, next)))
+            {
+                WaitOnRoot();
             }
         }
 
@@ -1310,6 +1311,10 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRo
         }
     }
 
+    /// <summary>
+    /// The list itself took focus, which is the current item's, and shows it: a person came to the list. Where the window moved focus here,
+    /// off the row of an item that went as the list started over, the top stays in view.
+    /// </summary>
     void FocusIn()
     {
         if (!_hasTab || _stays)
@@ -1327,7 +1332,8 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRo
         int i = Collection.IndexOf(_tab);
         if (i >= 0)
         {
-            MakeCurrent(_tab, i, reveal: !IsSent);
+            bool stays = Layout is IVirtualList list && list.Starts != _startsSeen && _root.Store.FindWindow(_root.Id) is { MovesFocusOut: true };
+            MakeCurrent(_tab, i, reveal: !stays && !IsSent);
         }
     }
 

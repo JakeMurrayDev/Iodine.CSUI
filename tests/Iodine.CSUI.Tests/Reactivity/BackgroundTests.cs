@@ -144,6 +144,45 @@ public class BackgroundTests
         ran.Should().Be(0);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Code_that_awaits_work_goes_on_in_a_pass_of_its_own_and_not_in_whatever_cancels_it(bool ownerGoes) => TestWindow.Run(() =>
+    {
+        var log = new List<string>();
+        var (one, two) = (Signal(0), Signal(0));
+        TaskHandle task = null!;
+        using var w = TestWindow.Deterministic(static () => Div(), seed: 1);
+        var owner = Root(owner =>
+        {
+            task = Spawn(async ctx =>
+            {
+                try { await ctx.Background(static () => { }); }
+                finally
+                {
+                    (one.Value, two.Value) = (1, 1);
+                    log.Add("over");
+                }
+            });
+            return owner;
+        });
+        var following = Effect(() => log.Add($"{one.Value}{two.Value}"));
+        if (ownerGoes)
+        {
+            owner.Dispose();
+        }
+        else
+        {
+            task.Cancel();
+        }
+
+        log.Add("cancelled");
+        w.RunAsyncUntilIdle();
+        log.Should().Equal("00", "cancelled", "over", "11");
+        following.Dispose();
+        owner.Dispose();
+    });
+
     [Fact]
     public void An_error_that_was_awaited_is_not_reported_as_one_nobody_saw() => TestWindow.Run(() =>
     {

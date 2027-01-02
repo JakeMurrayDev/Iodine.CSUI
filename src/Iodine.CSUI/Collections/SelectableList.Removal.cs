@@ -13,7 +13,7 @@ public sealed partial class SelectableList<TKey>
         public Func<NativeMenu?>? Opens;
 
         /// <summary>What the menu made last belongs to.</summary>
-        public MenuOwner? Opened;
+        public ItemInList? Opened;
 
         /// <summary>The item whose selection was refused as a secondary press went down on it, when <see cref="HasRefused"/>: its menu isn't to ask again.</summary>
         public TKey Refused = default!;

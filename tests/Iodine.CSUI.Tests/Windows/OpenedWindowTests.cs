@@ -358,6 +358,13 @@ public class OpenedWindowTests
     });
 
     [Fact]
+    public void Windows_opened_one_after_another_without_fonts_of_their_own_share_the_systems() => TestWindow.Run(() =>
+    {
+        Platform.SharedText.Should().BeNull("no window is open");
+        SignalWindow.SharedText.Should().BeSameAs(SignalWindow.SharedText, "they are made once, and not again for each window that opens after the last has closed");
+    });
+
+    [Fact]
     public void Passes_and_moves_of_the_pointer_allocate_nothing() => TestWindow.Run(() =>
     {
         var host = new Stand();

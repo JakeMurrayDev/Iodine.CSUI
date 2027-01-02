@@ -151,12 +151,12 @@ public sealed partial class SelectableList<TKey>
                 return null;
             }
 
-            x.Opened = new MenuOfItem(this, key);
+            x.Opened = new Item(this, key);
             return menu(key);
         }
     }
 
-    MenuOwner? IRowMenus.Opened => _extras?.Opened;
+    ItemInList? IRowMenus.Opened => _extras?.Opened;
 
     void ReadyMenus()
     {
@@ -207,34 +207,71 @@ public sealed partial class SelectableList<TKey>
         }
     }
 
-    sealed class MenuOfItem(SelectableList<TKey> list, TKey key) : MenuOwner
+    ItemInList? IRowHolder.ItemAround(Node node, ItemInList? spare)
     {
-        public override Node Now
+        PartOf(node, out var row);
+        if (row is null)
+        {
+            return null;
+        }
+
+        using (Reactive.UntrackScope())
+        {
+            return spare is Item item ? item.Be(this, row.Key) : new Item(this, row.Key);
+        }
+    }
+
+    sealed class Item(SelectableList<TKey> list, TKey key) : ItemInList
+    {
+        SelectableList<TKey>? _list = list;
+        TKey _key = key;
+
+        public Item Be(SelectableList<TKey> list, TKey key)
+        {
+            (_list, _key) = (list, key);
+            return this;
+        }
+
+        public override Node Now => _list is { _root.IsAlive: true } list && !HasGone
+            ? list.RowOf(_key) is { IsAlive: true } row && list.Shows(row, _key) ? row : list._root
+            : default;
+
+        public override Node List => _list is { _root.IsAlive: true } list ? list._root : default;
+
+        public override bool HasGone
         {
             get
             {
                 using (Reactive.UntrackScope())
                 {
-                    return list.Collection.IndexOf(key) < 0 ? default
-                        : list.RowOf(key) is { IsAlive: true } row && list.Shows(row, key) ? row : list._root;
+                    return _list is { _root.IsAlive: true } list && list.Collection.IndexOf(_key) < 0;
                 }
             }
         }
-    }
-}
 
-/// <summary>What the open menu of a list's row belongs to: the item, which may get another row before something is chosen.</summary>
-internal abstract class MenuOwner
-{
-    /// <summary>The node that what is chosen goes from: the row that shows the item now, or the list while none does; or no node, once the item has gone.</summary>
-    public abstract Node Now { get; }
+        public override bool Shows(Node node)
+        {
+            if (!node.IsAlive || _list is not { _root.IsAlive: true } list || HasGone)
+            {
+                return false;
+            }
+
+            list.PartOf(node, out var row);
+            using (Reactive.UntrackScope())
+            {
+                return row is not null && Eq.Equals(row.Key, _key);
+            }
+        }
+
+        public override void Forget() => (_list, _key) = (null, default!);
+    }
 }
 
 /// <summary>A list that gives its rows the function for their menus.</summary>
 internal interface IRowMenus
 {
     /// <summary>What the menu made last belongs to.</summary>
-    MenuOwner? Opened { get; }
+    ItemInList? Opened { get; }
 }
 
 public sealed partial class SignalWindow

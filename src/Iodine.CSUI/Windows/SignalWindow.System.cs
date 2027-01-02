@@ -398,7 +398,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Does what an item of a node's menu does, unless the node went while the menu was open: it would be done to another. The menu
-    /// of a list's row is its item's (<see cref="MenuOwner"/>), which may have got another row.
+    /// of a list's row is its item's (<see cref="ItemInList"/>), which may have got another row.
     /// </summary>
     bool Choose(NativeMenuItem item, Node n)
     {

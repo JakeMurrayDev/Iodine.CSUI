@@ -262,7 +262,7 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
     public IReadOnlyList<Keystroke>? KeysAt(int index)
     {
         var item = _made.Value.Items[index];
-        return item.ActionValue is { } action && item.ShortcutKeys is null ? Source.BindingFor(action)?.Keystrokes : item.OwnKeys;
+        return item.ActionValue is { } action && item.ShortcutKeys is null ? (Source is { IsAlive: true } from ? from.BindingFor(action) : Keymap.Default.BindingFor(action))?.Keystrokes : item.OwnKeys;
     }
 
     /// <summary>Returns the items of the submenu an item opens, to give to the menu that shows them.</summary>
@@ -281,7 +281,8 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
     /// (<see cref="Popup.ActionSource"/>), runs its function, or gives focus back and presses its keys there.
     /// </summary>
     /// <param name="index">The item's index.</param>
-    /// <returns><see langword="true"/> if something took it; otherwise, <see langword="false"/>, as for an item that is disabled.</returns>
+    /// <returns><see langword="true"/> if something took it; otherwise, <see langword="false"/>, as for an item that is disabled, or for a
+    /// menu about an item of a list that has gone from the list since.</returns>
     public bool Run(int index)
     {
         using var untracked = UI.UntrackScope();
@@ -292,6 +293,11 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
 
         var item = _made.Value.Items[index];
         var from = Source;
+        if (!from.IsAlive)
+        {
+            return false;
+        }
+
         var window = WindowOf(from);
         if (item.Kind == NativeMenuItem.ItemKind.Role)
         {
@@ -313,5 +319,5 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
     /// <summary>What the keys of an item are pressed in: what had focus, wherever that is, as it is for a native menu.</summary>
     Node Focused => _popup!.AnchorsToPoint && _popup.FocusBefore is { IsAlive: true } focused ? focused : Source;
 
-    static SignalWindow? WindowOf(Node node) => node.Store.WindowOf(node.Id);
+    static SignalWindow? WindowOf(Node node) => node.IsAlive ? node.Store.WindowOf(node.Id) : null;
 }

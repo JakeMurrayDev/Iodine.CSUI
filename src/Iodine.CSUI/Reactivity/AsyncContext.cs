@@ -513,11 +513,18 @@ internal static class AsyncRunner
     }
 
     /// <summary>
-    /// Runs a resource's load as if inside <paramref name="owner"/>: what it makes goes with that, which for a load from a source
-    /// is when the source next changes, and what it awaits comes back to the UI thread.
+    /// Runs a resource's load as if inside an owner of its own: what it makes goes as the next load starts, or with
+    /// <paramref name="around"/>, which for a load from a source is when the source next changes. What it awaits comes back to the UI thread.
     /// </summary>
-    internal static Task<T> Load<TSource, T>(Owner owner, TSource source, Func<TSource, AsyncContext, Task<T>> fetch, CancellationToken cancel)
+    /// <param name="around">What the load is part of.</param>
+    /// <param name="owner">The owner of the load before, or none. It is this one's afterwards.</param>
+    /// <param name="source">What to load from.</param>
+    /// <param name="fetch">Loads it.</param>
+    /// <param name="cancel">Is cancelled when a newer load starts.</param>
+    internal static Task<T> Load<TSource, T>(Owner around, ref Owner owner, TSource source, Func<TSource, AsyncContext, Task<T>> fetch, CancellationToken cancel)
     {
+        owner.Dispose();
+        owner = Graph.Current.Reserve(around);
         var dispatcher = Dispatcher.Current;
         using var _ = new Foreground(dispatcher);
         return Graph.Current.RunWithOwner(owner, (source, fetch, ctx: new AsyncContext(dispatcher, owner, cancel)), static s => s.fetch(s.source, s.ctx));

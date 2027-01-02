@@ -7,10 +7,17 @@ sealed class Changes
 {
     readonly Workspace _workspace;
     readonly Signal<WorkingCopy> _copy = Signal(WorkingCopy.Clean);
+    DiffDocument? _moved;
+    bool _lost;
 
     public Changes(Workspace workspace)
     {
         _workspace = workspace;
+        Selection = new SelectionModel<FileKey>(SelectionMode.Multiple)
+        {
+            // a list takes out what has gone, and has nothing to choose instead where all that was around that went too
+            OnChange = (keys, ref details) => _lost = keys.IsEmpty && details.Reason == ChangeReason.Missing,
+        };
         Unstaged = new FileList(DiffSource.Unstaged, Selection);
         Staged = new FileList(DiffSource.Staged, Selection);
         Diff = new DiffModel(workspace);
@@ -21,7 +28,7 @@ sealed class Changes
     public FileList Staged { get; }
 
     /// <summary>The files chosen in either list.</summary>
-    public SelectionModel<FileKey> Selection { get; } = new(SelectionMode.Multiple);
+    public SelectionModel<FileKey> Selection { get; }
 
     /// <summary>The diff of the first file chosen.</summary>
     public DiffModel Diff { get; }
@@ -53,7 +60,12 @@ sealed class Changes
         Watch(() => (Copy: _copy.Value, Chosen: chosen.Value), now =>
         {
             // a file that went is still the one chosen until its list chooses what is in its place
-            if (now.Chosen is not { Any: true, File: null })
+            if (_lost)
+            {
+                _lost = false;
+                (Diff.Source == DiffSource.Staged ? Staged : Unstaged).ChooseFirst();
+            }
+            else if (now.Chosen is not { Any: true, File: null })
             {
                 Diff.Show(now.Chosen.In, null, now.Chosen.File);
             }
@@ -67,11 +79,16 @@ sealed class Changes
         Known.Value = true;
         Staged.Take(copy.Staged);
         Unstaged.Take(copy.Unstaged);
-        // a list chooses what is in the place of the files that went, while it has any
-        if (!Selection.TryGetFirst(out var key) || ListOf(key).Files.Count == 0)
+        // a list with files left chooses what is in the place of those that went
+        for (int i = 0; i < Selection.Count; i++)
         {
-            (copy.Unstaged.Count > 0 ? Unstaged : Staged).ChooseFirst();
+            if (ListOf(Selection.Keys.KeyAt(i)).Files.Count > 0)
+            {
+                return;
+            }
         }
+
+        (copy.Unstaged.Count > 0 ? Unstaged : Staged).ChooseFirst();
     }
 
     FileList ListOf(FileKey key) => key.In == DiffSource.Staged ? Staged : Unstaged;
@@ -105,16 +122,34 @@ sealed class Changes
     public bool TakesParts => Diff.File.Value is { Kind: ChangeKind.Modified or ChangeKind.Renamed } && !Diff.Reading.Value && Diff.Document is not null;
 
     /// <summary>Stages some of the lines shown, or unstages them where they are staged.</summary>
+    /// <remarks>
+    /// Once for each diff read: until it is read again it says where the lines were, and git would put the same ones in a second time
+    /// further on, where a file repeats itself.
+    /// </remarks>
     /// <param name="first">The first line.</param>
     /// <param name="end">The line after the last.</param>
     public void MoveLines(int first, int end)
     {
-        if (TakesParts && Diff.Document is { } document)
+        if (TakesParts && Diff.Document is { } document && document != _moved)
         {
             bool unstages = Diff.Source == DiffSource.Staged;
             if (document.MakePatch(i => i >= first && i < end, unstages) is { } patch)
             {
-                _workspace.Act(() => _workspace.Repository.ApplyToIndex(patch, unstages));
+                _moved = document;
+                bool done = false;
+                _workspace.Act(
+                    () =>
+                    {
+                        _workspace.Repository.ApplyToIndex(patch, unstages);
+                        done = true;
+                    },
+                    () =>
+                    {
+                        if (!done && _moved == document)
+                        {
+                            _moved = null;
+                        }
+                    });
             }
         }
     }

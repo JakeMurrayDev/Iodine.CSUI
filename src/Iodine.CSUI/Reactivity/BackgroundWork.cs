@@ -48,13 +48,19 @@ internal abstract class BackgroundWork<T> : TaskCompletionSource<T>
         }
     }
 
-    /// <summary>Cancelled before a thread took it: it is over, and never runs.</summary>
+    /// <summary>
+    /// Cancelled before a thread took it: it is over, and never runs. The code that awaits it goes on in a pass of its own, as
+    /// after any other work, and not in whatever cancels it, which can be an owner on its way out.
+    /// </summary>
     void CancelWaiting()
     {
         if (Interlocked.Exchange(ref _begun, 1) == 0)
         {
             _context.Leave();
-            TrySetCanceled(_context.CancellationToken);
+            var before = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(Canceller.Shared);
+            try { TrySetCanceled(_context.CancellationToken); }
+            finally { SynchronizationContext.SetSynchronizationContext(before); }
         }
     }
 
@@ -125,6 +131,12 @@ internal abstract class BackgroundWork<T> : TaskCompletionSource<T>
         cancelled.SetException(error);
         return cancelled.Task;
     }
+}
+
+/// <summary>Is current while work is cancelled. No code awaits from it, so what a task's end would run at once is sent to where it awaits from.</summary>
+internal sealed class Canceller : SynchronizationContext
+{
+    public static readonly Canceller Shared = new();
 }
 
 /// <summary>Background work that is over when it returns.</summary>

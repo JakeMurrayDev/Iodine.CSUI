@@ -549,7 +549,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     /// </remarks>
     /// <param name="options">The window's title, size and place, the limits on its size, and how it looks.</param>
     /// <param name="app">The component function that builds the tree, given the window, for its title bar, its dialogs, or to close it.</param>
-    /// <param name="text">The fonts the window draws with; <see langword="null"/> for those of the windows open already, or the system's own for the first.</param>
+    /// <param name="text">The fonts the window draws with; <see langword="null"/> for those of the windows open already, or the system's own while none is.</param>
     /// <returns>The window's content. <see cref="PlatformWindow"/> is the window.</returns>
     /// <exception cref="InvalidOperationException">
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
@@ -558,9 +558,17 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(app);
-        var platform = new PlatformWindow(options, text ?? Platform.SharedText ?? TextSystem.CreateDefault());
+        var platform = new PlatformWindow(options, text ?? SharedText);
         return Fill(platform, () => app(platform));
     }
+
+    static TextSystem? s_firstText;
+
+    /// <summary>
+    /// The fonts a window opened without any draws with: those of the windows open already, or the system's own. Those are made once
+    /// and kept, for the windows opened after the last has closed.
+    /// </summary>
+    internal static TextSystem SharedText => Platform.SharedText ?? (s_firstText ??= TextSystem.CreateDefault());
 
     /// <summary>Puts content in a window just made, and keeps the two together from then on.</summary>
     internal static SignalWindow Fill(IOpenWindow host, Func<Node> app)

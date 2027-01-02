@@ -51,8 +51,8 @@ sealed class History
     /// <summary>The first line of its message.</summary>
     public string? SelectedSubject => _selected.Value is { } hash && _log.Value.Find(hash) is >= 0 and var row ? Encoding.UTF8.GetString(_log.Value.SubjectOf(row)) : null;
 
-    /// <summary>The commit chosen, once it is read. The one before shows until then.</summary>
-    public CommitDetails? Details => _selected.Value is null ? null : _details?.Latest;
+    /// <summary>The commit chosen, once it is read. The one before shows until then, unless none was chosen in between.</summary>
+    public CommitDetails? Details => _selected.Value is null || _details is not { State: not ResourceState.Pending } details ? null : details.Latest;
 
     /// <summary>The files that commit changed.</summary>
     public FileList Files { get; }

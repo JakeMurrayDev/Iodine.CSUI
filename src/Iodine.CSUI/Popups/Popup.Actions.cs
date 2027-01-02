@@ -11,7 +11,8 @@ public sealed partial class Popup
     /// </param>
     /// <returns>
     /// What had focus (<see cref="FocusBefore"/>), if it is in <paramref name="area"/> or there is no area; otherwise the area, the
-    /// trigger the popup is open on, or where the popup is in the tree.
+    /// trigger the popup is open on, or where the popup is in the tree. The default node, if it was an item of a list in the area that has
+    /// gone from the list since: there is nothing left to act on.
     /// </returns>
     /// <remarks>
     /// Pressing a button gives it focus, so what had focus before the popup it opens is the button. The result follows the trigger, and what
@@ -19,14 +20,15 @@ public sealed partial class Popup
     /// </remarks>
     public Node ActionSource(Node area = default)
     {
+        var before = _before.Node;
         if (area.IsAlive)
         {
-            return _focusBefore.IsAlive && area.Contains(_focusBefore) ? _focusBefore : area;
+            return before.IsAlive && area.Contains(before) ? before : _before.ItemHasGone && area.Contains(_before.Returns) ? default : area;
         }
 
-        if (_focusBefore.IsAlive)
+        if (before.IsAlive)
         {
-            return _focusBefore;
+            return before;
         }
 
         return ActiveTrigger is { IsAlive: true } trigger ? trigger : _host;

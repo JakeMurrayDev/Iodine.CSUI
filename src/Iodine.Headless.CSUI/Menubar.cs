@@ -28,6 +28,7 @@ public sealed class Menubar
     readonly List<Menu> _menus = new();
     Orientation _orientation = Iodine.CSUI.Orientation.Horizontal;
     Node _root;
+    readonly FocusMemory _before = new();
     bool _switches, _nothing;
 
     /// <summary>Initializes a new instance of the <see cref="Menubar"/> class.</summary>
@@ -139,7 +140,7 @@ public sealed class Menubar
     }
 
     /// <summary>What had focus before the bar and its menus took it, which the menus act on as a native bar's do; the default node if nothing had.</summary>
-    internal Node FocusBefore { get; private set; }
+    internal Node FocusBefore => _before.Node;
 
     void NoteFocus(Node now)
     {
@@ -150,11 +151,11 @@ public sealed class Menubar
 
         if (now.IsAlive && !Holds(now))
         {
-            FocusBefore = now;
+            _before.Note(now);
         }
         else if ((_nothing || !now.IsAlive) && OpenMenu() is null)
         {
-            FocusBefore = default;
+            _before.Clear();
         }
 
         _nothing = !now.IsAlive;

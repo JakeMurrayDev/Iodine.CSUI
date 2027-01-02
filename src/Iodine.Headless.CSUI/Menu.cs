@@ -1974,9 +1974,15 @@ public abstract partial class MenuBase<TKey> : Menu
     sealed class ActionInfo<TAction>(TAction action) : ActionInfo
         where TAction : class
     {
-        public override void Run(MenuBase<TKey> menu) => menu.ActsFrom.DispatchAction(action);
+        public override void Run(MenuBase<TKey> menu)
+        {
+            if (menu.ActsFrom is { IsAlive: true } from)
+            {
+                from.DispatchAction(action);
+            }
+        }
 
-        protected override bool Can(Node from) => from.CanDispatch<TAction>();
+        protected override bool Can(Node from) => from.IsAlive && from.CanDispatch<TAction>();
     }
 }
 

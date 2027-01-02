@@ -46,6 +46,56 @@ public class ResourceLoadTests
         Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromMinutes(5), "two hours passed on the test's clock alone");
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_load_made_goes_as_it_is_loaded_again(bool fromSource) => TestWindow.Run(() =>
+    {
+        var id = Signal(1);
+        var seen = Signal(0);
+        int ticked = 0, ran = 0, loads = 0;
+        var gone = new List<int>();
+        Resource<int> r = null!;
+        var w = TestWindow.Deterministic(() =>
+        {
+            Task<int> Fetch(AsyncContext ctx)
+            {
+                int load = ++loads;
+                OnCleanup(() => gone.Add(load));
+                After(TimeSpan.FromSeconds(1), () => ticked++);
+                Effect(() =>
+                {
+                    _ = seen.Value;
+                    ran++;
+                });
+                return Task.FromResult(load);
+            }
+
+            r = fromSource ? Resource(() => id.Value, (_, ctx) => Fetch(ctx)) : Resource(Fetch);
+            return Div();
+        }, seed: 2);
+        for (int i = 0; i < 9; i++)
+        {
+            r.Refetch();
+        }
+
+        (loads, r.Value).Should().Be((10, 10));
+        gone.Should().Equal(1, 2, 3, 4, 5, 6, 7, 8, 9);
+        ran = 0;
+        seen.Value++;
+        ran.Should().Be(1, "only what the last load made is there");
+        w.Advance(TimeSpan.FromSeconds(2));
+        ticked.Should().Be(1);
+        if (fromSource)
+        {
+            id.Value++;
+            gone.Should().HaveCount(10);
+        }
+
+        w.Dispose();
+        gone.Should().Equal(Enumerable.Range(1, loads));
+    });
+
     [Fact]
     public void A_wait_inside_the_load_also_runs_on_the_tests_clock() => TestWindow.Run(() =>
     {

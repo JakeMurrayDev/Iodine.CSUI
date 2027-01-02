@@ -47,6 +47,12 @@ Iodine.CSUI.ChangeHistory.Undo() -> bool
 Iodine.CSUI.ChangeHistory.Undo(Iodine.CSUI.ChangeHistory.Change change) -> bool
 Iodine.CSUI.ChangeReason.AnchorHidden = 36 -> Iodine.CSUI.ChangeReason
 Iodine.CSUI.FieldCompletion
+Iodine.CSUI.FocusMemory
+Iodine.CSUI.FocusMemory.Clear() -> void
+Iodine.CSUI.FocusMemory.FocusMemory() -> void
+Iodine.CSUI.FocusMemory.ItemHasGone.get -> bool
+Iodine.CSUI.FocusMemory.Node.get -> Iodine.CSUI.Node
+Iodine.CSUI.FocusMemory.Note(Iodine.CSUI.Node node) -> void
 Iodine.CSUI.Glass
 Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
 Iodine.CSUI.Glass.Drawing.init -> void

@@ -23,13 +23,7 @@ static class DiffView
         var width = Memo(() => Length.Characters(diff.Read > 0 ? diff.Document!.Widest : 0));
         var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width)).StartsOverWith(() => diff.Document);
         diff.Selection.Layout = list;
-        var view = Div().Flex1().MinH(0).FlexCol();
-        if (changes is not null)
-        {
-            view.OnAction<StageLines>(_ => changes.MoveLinesChosen(), () => changes.CanMoveLinesChosen);
-        }
-
-        return view.Children(
+        return Div().Flex1().MinH(0).FlexCol().Children(
             Head(diff, changes),
             Div().Flex1().MinH(0).FlexCol().Children(
                 diff.Selection.Root(list.Node.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),

@@ -54,6 +54,9 @@ public sealed partial class SignalWindow
 
     internal bool FocusVisible => _focus.Visible;
 
+    /// <summary>Whether focus is going to what is around the node that had it and went, rather than where a person or the app sent it.</summary>
+    internal bool MovesFocusOut => _focus.IsMovingOut;
+
     /// <summary>Focus is about to move: a key held down on the node losing it lets go without pressing it.</summary>
     internal void FocusLeaving()
     {
