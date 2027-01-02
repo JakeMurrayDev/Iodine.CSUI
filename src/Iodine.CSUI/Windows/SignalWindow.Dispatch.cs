@@ -80,6 +80,7 @@ public sealed partial class SignalWindow
                 }
             case MouseDownEvent d:
                 {
+                    d = Meant(d);
                     bool bar = false;
                     bool took = OnMouseDown(d, ref bar);
                     if (!bar && _store.HasWindowPointers)
@@ -96,6 +97,7 @@ public sealed partial class SignalWindow
                 }
             case MouseUpEvent u:
                 {
+                    u = Meant(u);
                     bool took = OnMouseUp(u);
                     if (_store.HasWindowPointers)
                     {

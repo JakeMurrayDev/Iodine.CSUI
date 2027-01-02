@@ -238,7 +238,9 @@ public static unsafe class Platform
 
     /// <summary>
     /// What SDL is told before it starts, where a window's needs aren't a game's: among it that the screen may sleep, and what a
-    /// Linux desktop says of an app that keeps it on, which would be "Playing a game".
+    /// Linux desktop says of an app that keeps it on, which would be "Playing a game". On a Mac a click with Control held is a
+    /// right click, by the keys AppKit says were down at the click: those the window last heard of may be older, as for a click
+    /// that brings the app forward. An app that took another platform's conventions first, where Control selects, has neither.
     /// </summary>
     internal static void SetHints()
     {
@@ -248,6 +250,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
         SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
+        SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, PlatformConventions.Current.Platform.IsApple() ? "1"u8 : "0"u8);
         if (IsPhone)
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);

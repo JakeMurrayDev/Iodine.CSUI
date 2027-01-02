@@ -68,6 +68,46 @@ public sealed partial class SignalWindow
 
     ReadOnlySpan<PointerPress?> Presses => _presses;
 
+    /// <summary>The pointer whose left button is down as the secondary one, or <see cref="NoPointer"/>.</summary>
+    int _secondary = NoPointer;
+
+    const int NoPointer = -1;
+
+    /// <summary>
+    /// A press as it is meant: with Control held, the left button is the secondary one on Apple's platforms, so the press opens
+    /// a menu and neither clicks, selects nor moves the focus. AppKit leaves this to each view. SDL is told to do it too
+    /// (<see cref="Platform.SetHints"/>), as it knows the keys from the click itself; this is for every other host.
+    /// </summary>
+    MouseDownEvent Meant(in MouseDownEvent d)
+    {
+        if (d.Button != MouseButton.Left)
+        {
+            return d;
+        }
+
+        var conventions = PlatformConventions.Current;
+        if ((d.Modifiers & Modifiers.Control) == 0 || !conventions.Platform.IsApple() || conventions.Touches(d.Pointer))
+        {
+            _secondary = _secondary == d.PointerId ? NoPointer : _secondary;
+            return d;
+        }
+
+        _secondary = d.PointerId;
+        return d with { Button = MouseButton.Right };
+    }
+
+    /// <summary>The left button coming up is the one that went down, whether or not Control is still held.</summary>
+    MouseUpEvent Meant(in MouseUpEvent u)
+    {
+        if (u.Button != MouseButton.Left || u.PointerId != _secondary)
+        {
+            return u;
+        }
+
+        _secondary = NoPointer;
+        return u with { Button = MouseButton.Right };
+    }
+
     /// <summary>A pointer's record, or null if it has pressed nothing yet.</summary>
     PointerPress? PressOf(byte pointer) => _presses is { } all && pointer < all.Length ? all[pointer] : null;
 
