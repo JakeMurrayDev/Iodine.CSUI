@@ -27,6 +27,20 @@ It then delivers the input and raises `Frame` on each visible window, where the 
 
 Several windows can be open at once; they share one loop and one GPU device (the first window's). Each window keeps its own surface and renderer.
 
+**Opening a window.** `SignalWindow.Open` makes a window with the app's content in it, and keeps the two together:
+
+```csharp
+var page = SignalWindow.Open(new WindowOptions { Title = "Notes", Size = new Size(900, 600) }, window => Notes(window));
+page.Keymap = Keys;
+Platform.Run();
+```
+
+- **What it does.** The window's input goes to the content, the content draws as the window's frames come, and it is disposed as the window closes, before the `Closed` handlers the app adds. `page.PlatformWindow` is the window. A second one shares the fonts of the one used last unless it is given others.
+- **Either end closes both.** `window.Close()`, the window's own button and `page.Dispose()` come to the same. Each may be called from the content's own handlers, builders, effects and cleanups: the window goes at the end of the pass. A builder may even dispose the window at once. A builder that throws closes the window again, and its error goes on.
+- **Which are open.** `Platform.Windows` lists them in the order they opened. `Platform.ActiveWindow` is the one the keyboard goes to or, while another app has it, the one it went to last: the owner for a dialog, or where a command of the app's menu acts.
+- **By hand,** make a `PlatformWindow`, `SignalWindow.Mount` the content in it, and pass its `Input` and `Frame` on, as an app does that draws in the window itself.
+- **Checked** by `OpenedWindowTests`, which closes a stand-in for the window in three ways from six places, and compares what is alive before and after. In real windows on macOS it was tried by hand, off the screen.
+
 **Closing and quitting.** A window's close button raises its `CloseRequested`: without a handler the window closes, and with one the handler decides, so an unsaved-changes prompt can keep it open. That holds for the last window too: SDL's quit when the last window closes is turned off, and `Platform.Run` returns once no window is left.
 - **Quitting asks.** The user's ways to quit raise `Platform.QuitRequested`: ⌘Q and the app menu's Quit, the Dock's Quit, the tray's Quit, the Exit item on Windows, and logging out. Without a handler, every window is asked as its close button would ask it, and the app ends when the last one has closed. With one, the handler decides, and `Platform.Quit()` ends the app at once, asking no one.
 - **A closed window lets go.** At the end of the pass in which it closes, a window releases everything it holds: text input and macOS's secure keyboard entry, its renderer, its surface and its native window, whether or not the app disposes it. Before, each closed window kept its renderer, about 33 MB with a large image drawn, and one closed with a password field focused left secure entry on for the whole process.
@@ -117,6 +131,15 @@ Film().KeepScreenOn(() => playing.Value)      // while it shows and plays
 
 iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. An iPad opens [several windows](ios.md#several-windows) and brings them back later. All of it is in [iPhone and iPad](ios.md).
 
+### A click with Control on a Mac
+
+On a Mac a click with Control held is a right click: it opens the context menu, and selects and presses nothing. The platform's conventions decide (`PlatformConventions.Current`), so an app that takes Windows's before its first window keeps Ctrl+click for adding to a selection, on a Mac too.
+
+- **In a window** SDL turns the press into a right one (`SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK`), by the keys AppKit gives with the click itself. That is right for a click that brings an app forward too, when no window heard Control go down.
+- **In every other host,** such as a test's, `SignalWindow` does it. The button stays a right one until it comes up, whether or not Control is still held.
+- **A finger and a pen on glass** press as they always do.
+- **Checked** by `ControlClickTests`, and by hand in a real window off the screen, with clicks posted to AppKit.
+
 ### What the system covers
 
 A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `RowCorners` and `ColumnCorners` are the safe area with what the round corners add, and `Fold` is where a folding phone bends ([on an iPhone](ios.md#what-the-system-covers)). `PlatformWindow.Insets` holds it, all 0 on a desktop.
@@ -133,19 +156,20 @@ What an app does with the OS around its windows. Windows, menus, dialogs, the tr
 **Windows.** A `WindowOptions` record says how a window opens, and `WindowPlacement` is what to save to open it there again:
 
 ```csharp
-var window = new PlatformWindow(new WindowOptions
+SignalWindow.Open(new WindowOptions
 {
     Title = "Notes", Size = new Size(900, 600), MinimumSize = new Size(480, 320),
     TitleBar = TitleBarStyle.Hidden, Background = WindowBackground.Material,
-}.At(saved), text);                                          // saved: a WindowPlacement from last time
-window.Closed += () => Save(window.Placement);
-
-Div().H(38).Pl(window.WindowControls?.Right + 12 ?? 12).WindowDrag().Children(Text("Notes"), …)   // the title bar
+}.At(saved), window =>                                       // saved: a WindowPlacement from last time
+{
+    window.Closed += () => Save(window.Placement);
+    return Div().SizeFull().FlexCol().Children(Mac.TitleBar(window, Text("Notes")), …);
+});
 ```
 
 - **Size and place.** A size, a minimum and a maximum, a position or centred on the screen, resizable or not, above other apps' windows or not, and the state it opens in (normal, minimized, maximized, full screen). Each can be changed later through the window's properties; `Moved`, `Resized` and `StateChanged` say when the OS changed them. `Placement` is the position and size the window last had while normal, with its state now.
 - **Bringing a window forward.** `Activate()` brings a window in front of the app's other windows and gives it the keyboard, showing it again first if it is minimized; `IsActive` says whether it has the keyboard, and its input gets a `WindowFocusEvent` when that changes. It is SDL's raise, after a restore when minimized: on macOS SDL's raise leaves a minimized window where it is. Between an app's own windows it always works. Whether an app in the background may take the keyboard from the one in front is the OS's call: macOS makes the app active, Windows allows it only to the app in front (otherwise the taskbar button flashes), and a Wayland compositor may only mark the window as wanting attention. `bench shell lifecycle` activates one of two windows from the background, then the other, then a minimized one, and checks each as AppKit holds it: the key window, the order of the app's windows, and the focus events each window hears. When macOS keeps another app in front, as it may while someone is using it, no window of the app can have the keyboard: the check says so and checks the window order and the minimized window's return alone.
-- **Title bars.** `Standard` is the OS's own. `Hidden` runs the content under it: on macOS the window's own buttons stay, over the content's top-left corner, and `WindowControls` says where, so the content's title bar can leave room; elsewhere the window has no title bar and resizes from its edges. `None` is a window with no frame.
+- **Title bars.** `Standard` is the OS's own. `Hidden` runs the content under it: on macOS the window's own buttons stay, over the content's top-left corner, and `WindowControls` says where, so the content's title bar can leave room, as `Mac.TitleBar`, `Win.TitleBar` and `Adw.HeaderBar` do; elsewhere the window has no title bar and resizes from its edges. `None` is a window with no frame.
 - **Light or dark.** What the OS draws of a window (the title bar, the window's own buttons, its material) follows `Themes.Mode`, or the person's contrast theme while one is on, with nothing asked of the app; `ThemeMode.System` hands the choice back. A new window has the look before it shows.
   - **macOS:** the `NSWindow` gets an appearance (`NSAppearanceNameAqua` or `NSAppearanceNameDarkAqua`), or none for the system's. It is the window's and not `NSApp`'s because SDL reads the system's mode from the app's appearance: with that set, `Platform.Theme` gave the app's own choice back.
   - **Windows:** `DwmSetWindowAttribute` with `DWMWA_USE_IMMERSIVE_DARK_MODE`. SDL sets each window's look by the system's mode whenever Windows says a colour changed, the accent too, so a window whose app chose has a window procedure over SDL's that sets ours again right after. An app that leaves the choice to the system pays nothing.
@@ -184,7 +208,7 @@ PhotoView(photo).NativeContextMenu(() => new NativeMenu(photo.Name,
     NativeMenuItem.For("Delete", new Delete(photo)).Symbol("trash").Destructive()))
 ```
 
-- **What opens it:** a right click on macOS (as the button goes down) and Windows (as it comes up), the menu key or Shift+F10 on Windows for the focused node, and [a long press or a secondary click on iOS](ios.md#long-press-menus). A menu given as a function is made as it opens, and `null` opens none. A right click has nothing to do with a hold, so an `.OnLongPress` or a drag on the node doesn't stop it; a node further in that has both a long press and an `.OnMouseDown` does, as it draws a menu of its own.
+- **What opens it:** a right click on macOS (as the button goes down; [a click with Control held](#a-click-with-control-on-a-mac) is one) and Windows (as it comes up), the menu key or Shift+F10 on Windows for the focused node, and [a long press or a secondary click on iOS](ios.md#long-press-menus). A menu given as a function is made as it opens, and `null` opens none. A right click has nothing to do with a hold, so an `.OnLongPress` or a drag on the node doesn't stop it; a node further in that has both a long press and an `.OnMouseDown` does, as it draws a menu of its own.
 - **Actions go from the node,** not from the focused one: a menu is about what it was opened on. If the node goes while its menu is open, an item does nothing. An item is enabled while the action finds a handler from there. `NativeMenuItem.Press` still presses its keys in the window.
 - **`.Symbol(name)`** is one of Apple's SF Symbols, shown beside the label on iOS and macOS. **`.Destructive()`** is drawn in red on iOS. Elsewhere, and in the menu bar and a tray, both do nothing.
 - **Left out:** items of the menu bar's own (`NativeMenuItem.Standard`), shortcuts, and lines with nothing on one side.
@@ -204,6 +228,15 @@ With an owner, the dialog belongs to the window (a sheet on macOS), and the call
 On iOS they show [the Files screen](ios.md#files-sharing-and-photos). To open a file again at the next start, save what `PickedFiles.Keep(path)` gives, not the path, on every platform.
 
 **Sharing and photos.** `node.Share(…)` and `MediaPicker.Pick(…)` are [written for a phone](ios.md#files-sharing-and-photos). On a Mac the first shows the system's sharing menu at the node, and `ShareSheet.IsSupported` is false on Windows and Linux. The second opens a file dialog for pictures and videos on every desktop, and gives them in the same form.
+
+**Links and files.** `Platform.OpenUrl(url)` opens a web page in the person's browser, or a letter in their mail app. `Platform.Reveal(path)` shows a file chosen in Finder, Explorer or the desktop's file manager.
+
+- **No shell.** Both hand the system one value through its own API, so nothing in a path or an address can be taken for a command or an option.
+- **Which schemes.** `http`, `https` and `mailto`. An address out of a message, a page or a repository can be given to it as it came: another scheme can start any app there is, so it returns `false`. An app that means another one names it: `Platform.OpenUrl("ms-settings:privacy", "ms-settings")`. `file` can't be named, as opening a file can run it. Addresses go out escaped and in ASCII, a host's other letters as Punycode.
+- **macOS** opens through `NSWorkspace`: SDL's `SDL_OpenURL`, and `activateFileViewerSelectingURLs:`. **Windows** opens with `ShellExecute`, by way of SDL, and shows a file with `SHOpenFolderAndSelectItems`, on a thread of its own, as Explorer may take seconds. **Linux** has SDL start `xdg-open` with the address as its one argument, and asks the file manager over D-Bus (`org.freedesktop.FileManager1.ShowItems`), also on a thread of its own; where none answers, the folder opens.
+- **iOS and Android** open addresses. An app there can't ask for a file to be shown, and `Reveal` returns `false`.
+- **Tests open nothing:** before `Platform.Run` or the first window both return `false`, so a test that presses a link leaves the browser alone.
+- **Checked** by `PlatformOpenTests`, which looks at what would be handed over and hands over nothing. Neither has been tried for real on Windows or Linux.
 
 **Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
 
@@ -264,6 +297,18 @@ table.Rows.Value = rows;                           // back on the UI thread
 > - *Kept: SDL's dialogs, tray and notifications, imported where the bindings stop.* The calls take function pointers and plain handles, so they need no delegates and work under Native AOT.
 > - *Worked around: SDL's macOS tray changes enabled only on checkbox entries* (`SDL_SetTrayEntryEnabled` returns early otherwise). An entry whose enabled state changes is made again in its place, through SDL's own remove and insert. Other platforms use the setter. SDL's Windows tray sets the state right but reads it back wrong (`SDL_GetTrayEntryEnabled` tests for `MFS_ENABLED`, which is 0), so the shell check reads what it last set.
 > - *Kept: `[STAThread] Main` over statements at the top of a file.* Top-level statements can't carry the attribute, and nothing else moves a running thread out of the multithreaded apartment .NET starts it in, which leaves Windows without drag and drop or input methods.
+> - *Chosen: a window opens with its content in one call, on `SignalWindow`.* Every app wrote the same four lines, and the ones that forgot to dispose the content kept it. The function that builds the content is given the window, for its title bar, its dialogs and to close it.
+>   - *Rejected: a window class of the app's own that holds both.* A third type to learn, whose members would all pass on to the other two.
+>   - *Rejected: `Mount` doing it for every `PlatformWindow`.* An app that passes the events on itself would have every press twice.
+>   - *Rejected: an event for input nothing took.* `.OnWindowKeyDown` on the root hears the keys nothing else took, which is what the template's Esc needs.
+> - *Chosen: `ActiveWindow` is still a window while another app is in front.* Work that ends then shows its dialog over the window it began in. `IsActive` says whether the keyboard goes to it.
+> - *Chosen: the list of windows follows them, over a copy each time.* It allocates nothing to read. A window told to close stays in it until the pass ends, so a loop that closes them all is safe.
+> - *Chosen: Control and click is a right click by SDL's hint in windows, and by our own code elsewhere.*
+>   - *Rejected: the hint alone.* Test windows and other hosts would not do what windows do.
+>   - *Rejected: our own code alone.* SDL tells of a click without the keys held, and what it says of the keyboard as the click is handled can be old, or miss a key pressed while another app was in front.
+> - *Chosen: three schemes, and others by name at each call.* *Rejected: any scheme the system knows,* as a link in someone else's text could then start any app. *Rejected: a list set once for the app,* which would open them for links that come from outside too.
+>   - *Rejected: an error for a scheme that isn't allowed.* The address is often someone else's text, and a press on a bad link shouldn't end an app.
+> - *Chosen: files shown over the system's API.* *Rejected: `open -R` and `explorer /select,`.* The second reads its one argument as a list with commas of its own, and a path may have a comma in it.
 > - *Chosen: context menus from the menu bar's items.* One model has labels, checks, submenus and actions for the bar, the tray and a node, so an app writes a command once.
 > - *Chosen: a promised file's name is cleaned, over refusing it.* "Q3: what next?" is a fine title on a Mac or a phone. Refusing it would throw while someone drags, in an app whose author never tried such a title. Browsers clean the names of downloads the same way. Only a name with nothing left in it is refused.
 >   - *Rejected: the runtime's `Path.GetInvalidFileNameChars`.* It differs by platform, so a name that passed on a phone would go wrong once the file reached a PC.
