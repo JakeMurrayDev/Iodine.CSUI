@@ -324,6 +324,7 @@ internal static class StyleEdit
                         LengthKind.Px => Num(Math.Max(0, l.Value + delta)),
                         LengthKind.Fraction => Num(Math.Max(0, MathF.Round(l.Value * 100 + delta, 2))) + "%",
                         LengthKind.Text => Num(Math.Max(0, l.Value + delta)) + InText,
+                        LengthKind.Characters => Num(Math.Max(0, l.Value + delta)) + InCharacters,
                         _ => Num(Math.Max(0, MathF.Round(auto) + delta)),
                     };
                 }
@@ -499,6 +500,7 @@ internal static class StyleEdit
             LengthKind.Fraction when full != null && l.Value == 1 => full,
             LengthKind.Fraction => $".{method}(Length.Fraction({Float(l.Value)}))",
             LengthKind.Text => $".{method}(Length.Text({Float(l.Value)}))",
+            LengthKind.Characters => $".{method}(Length.Characters({Float(l.Value)}))",
             _ => $".{method}(Length.Auto)",
         };
     }
@@ -532,6 +534,7 @@ internal static class StyleEdit
         LengthKind.Px => Num(l.Value),
         LengthKind.Fraction => Num(l.Value * 100) + "%",
         LengthKind.Text => Num(l.Value) + InText,
+        LengthKind.Characters => Num(l.Value) + InCharacters,
         _ => "auto",
     };
 
@@ -641,6 +644,9 @@ internal static class StyleEdit
     /// <summary>What follows a length that grows with the person's text, as <c>104 text</c>.</summary>
     const string InText = " text";
 
+    /// <summary>What follows a length counted in characters of the node's font, as <c>80 ch</c>.</summary>
+    const string InCharacters = " ch";
+
     static bool TryLength(string text, out Length l)
     {
         l = Iodine.CSUI.Length.Auto;
@@ -662,9 +668,10 @@ internal static class StyleEdit
         }
 
         bool inText = s.EndsWith(InText, StringComparison.OrdinalIgnoreCase);
-        if (inText)
+        bool inCharacters = s.EndsWith(InCharacters, StringComparison.OrdinalIgnoreCase);
+        if (inText || inCharacters)
         {
-            s = s[..^InText.Length];
+            s = s[..^(inText ? InText : InCharacters).Length];
         }
 
         if (!TryNumber(s, out float px) || px < 0)
@@ -672,7 +679,7 @@ internal static class StyleEdit
             return false;
         }
 
-        l = inText ? Iodine.CSUI.Length.Text(px) : Iodine.CSUI.Length.Px(px);
+        l = inText ? Iodine.CSUI.Length.Text(px) : inCharacters ? Iodine.CSUI.Length.Characters(px) : Iodine.CSUI.Length.Px(px);
         return true;
     }
 

@@ -110,6 +110,7 @@ internal sealed unsafe class TextShaper : IDisposable
     float _lastSize = float.NaN;
     FontFace? _lastFace;
     byte _lastSlot;
+    int _lastRegistered;
     float _spacing;
     WordForm _features;
     static readonly byte s_latin = (byte)UnicodeData.Script(UnicodeData.Props('a'));
@@ -166,12 +167,13 @@ internal sealed unsafe class TextShaper : IDisposable
         int n = text.Length;
         FontFace primaryFace;
         byte primary;
-        if (_lastFace != null && font == _lastFont && size == _lastSize) { primaryFace = _lastFace; primary = _lastSlot; }
+        int registered = FontRegistry.Version;
+        if (_lastFace != null && font == _lastFont && size == _lastSize && registered == _lastRegistered) { primaryFace = _lastFace; primary = _lastSlot; }
         else
         {
             primaryFace = _fonts.FaceFor(font.Family, font.Weight, font.Italic);
             primary = _fonts.SlotFor(primaryFace, (int)font.Weight, size, font.Italic);
-            (_lastFace, _lastFont, _lastSize, _lastSlot) = (primaryFace, font, size, primary);
+            (_lastFace, _lastFont, _lastSize, _lastSlot, _lastRegistered) = (primaryFace, font, size, primary, registered);
         }
         GlyphCount = 0;
         if (n == 0)

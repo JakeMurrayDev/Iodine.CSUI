@@ -51,6 +51,7 @@ Iodine.CSUI.InputEvent.PointerId.get -> byte
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PenGestureEvent e) -> bool
 Iodine.CSUI.InputKind.PenGesture = 15 -> Iodine.CSUI.InputKind
 Iodine.CSUI.Length.Resolve(float parent, float textScale = 1) -> float
+Iodine.CSUI.LengthKind.Characters = 4 -> Iodine.CSUI.LengthKind
 Iodine.CSUI.LengthKind.Fraction = 2 -> Iodine.CSUI.LengthKind
 Iodine.CSUI.LengthKind.Text = 3 -> Iodine.CSUI.LengthKind
 Iodine.CSUI.LongPressEvent.PointerId.get -> byte
@@ -361,6 +362,7 @@ static Iodine.CSUI.ImageData.FromColors(int width, int height, System.ReadOnlySp
 static Iodine.CSUI.ImageData.LoadAsync(string! path, Iodine.CSUI.ColorRange range = Iodine.CSUI.ColorRange.Standard, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 static Iodine.CSUI.ImageData.LoadAsync(string! path, System.Threading.CancellationToken cancel) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PenGestureEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.Length.Characters(float count) -> Iodine.CSUI.Length
 static Iodine.CSUI.Length.Fraction(float fraction) -> Iodine.CSUI.Length
 static Iodine.CSUI.Length.Text(float px) -> Iodine.CSUI.Length
 static Iodine.CSUI.MediaPicker.Pick(Iodine.CSUI.MediaKinds kinds = Iodine.CSUI.MediaKinds.Images, int limit = 1, Iodine.CSUI.PlatformWindow? owner = null) -> System.Threading.Tasks.Task<Iodine.CSUI.PickedMedia![]?>!

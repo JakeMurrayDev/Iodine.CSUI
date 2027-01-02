@@ -17,6 +17,7 @@ internal struct TextRun
     public int LineCount;
     public int MaxLines;
     public int SpriteFirst, SpriteCount;
+    /// <summary>The number of its mixed text, above 0; below, how many colours it has of its own; 0 for plain text.</summary>
     public int Rich;
     public float FontSize, LineHeight, Ascent;
     public float Width;

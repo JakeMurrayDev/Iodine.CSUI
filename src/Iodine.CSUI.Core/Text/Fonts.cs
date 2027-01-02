@@ -351,6 +351,7 @@ public sealed class FontCollection : IDisposable
 
     internal FontFace FaceFor(FontFamily family, FontWeight weight, bool italic)
     {
+        SyncRegistry();
         var key = (family.Id, (int)weight, italic);
         if (_families.TryGetValue(key, out var face))
         {
@@ -362,7 +363,6 @@ public sealed class FontCollection : IDisposable
             return _families[key] = face;
         }
 
-        SyncRegistry();
         if (_registered.Count > 0 && Registered(family.Name, (int)weight, italic) is { } registered)
         {
             return _families[key] = registered;

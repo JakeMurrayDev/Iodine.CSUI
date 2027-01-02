@@ -332,7 +332,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal long ReservedBytes =>
         Tree.ReservedBytes + Arena.ReservedBytes + Glyphs.ReservedBytes + Lines.ReservedBytes
-        + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + ClicksReservedBytes
+        + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + ClicksReservedBytes + ColorsReservedBytes
         + (long)Runs.Length * Unsafe.SizeOf<TextRun>()
         + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L
         + (long)_declarations.Length * Unsafe.SizeOf<Declaration>() + (long)_variants.Length * Unsafe.SizeOf<Variant>();
@@ -428,6 +428,7 @@ internal sealed partial class UiStore : ILeafMeasure
         TrimVariants();
         TrimLayoutWatches();
         TrimStrays();
+        TrimColors();
         _safeAreas?.TrimExcess();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {
