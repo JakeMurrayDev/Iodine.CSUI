@@ -15,7 +15,7 @@ static class ChangesView
                 Mac.SplitView(
                     Files(workspace, "Not Staged", changes.Unstaged, "Stage All", changes.StageAll, () => changes.Known.Value ? "Everything is staged or committed" : "",
                         new MenuAction("Stage", changes.StageChosen, "secondary-shift-s", () => changes.Unstaged.Chosen is not null),
-                        new MenuAction("Discard Changes…", changes.AskToDiscard, "secondary-backspace", () => changes.Unstaged.AllChosen.Any(Changes.CanDiscard))),
+                        new MenuAction("Discard Changes…", changes.AskToDiscard, "secondary-backspace", () => changes.CanDiscardChosen)),
                     Files(workspace, "Staged", changes.Staged, "Unstage All", changes.UnstageAll, static () => "Nothing is staged yet. Double-click a file, or press Return on it, to stage it",
                         new MenuAction("Unstage", changes.UnstageChosen, "secondary-shift-u", () => changes.Staged.Chosen is not null)),
                     unstagedHeight, 80, 2000, "Unstaged files' height", Orientation.Vertical).Flex1(),

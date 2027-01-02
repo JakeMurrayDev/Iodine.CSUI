@@ -174,7 +174,7 @@ sealed class Soak
         // the page is left while a long diff is half read
         history.PointAt(history.Read - _commits);
         kept.Until("the long diff begins", () => history.Diff is { Read: > 1_000 });
-        kept.Workspace.Page.Value = Fathom.Page.Changes;
+        kept.Workspace.Show(Fathom.Page.Changes);
         File.WriteAllText(Path.Combine(_folder, "Soak.cs"), string.Create(CultureInfo.InvariantCulture, $"class Round{round};\n"));
         kept.Until("the edited file shows by itself", () => changes.Unstaged.Files.Any(static f => f.Path == "Soak.cs"));
         changes.StageAll();
@@ -195,7 +195,7 @@ sealed class Soak
         }
 
         // each round ends the same way, for what is counted between them
-        kept.Workspace.Page.Value = Fathom.Page.History;
+        kept.Workspace.Show(Fathom.Page.History);
         kept.Frame();
         history.PointAt(0);
         history.Table.Layout!.ScrollToIndex(0);

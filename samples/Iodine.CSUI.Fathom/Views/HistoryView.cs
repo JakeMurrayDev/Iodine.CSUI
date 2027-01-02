@@ -29,9 +29,10 @@ static class HistoryView
     static Node Commits(Workspace workspace)
     {
         var history = workspace.History;
+        var names = Memo(() => NamesOf(workspace.State.Value));
         var table = Mac.Table(history.Table, () => history.Rows, static row => row, RowHeight,
         [
-            new MacRowColumn<int>("Description", row => Subject(row, workspace), 260, Fills: true),
+            new MacRowColumn<int>("Description", row => Subject(row, workspace, names), 260, Fills: true),
             new MacRowColumn<int>("Author", row => Look.Line(() => history.Log.AuthorOf(row.Item).Name), 130),
             new MacRowColumn<int>("Date", row => Text(b => b.Append(history.Log.TimeOf(row.Item).ToLocalTime(), "d MMM yyyy, HH:mm")).NoWrap(), 140),
             new MacRowColumn<int>("Commit", row => Text(b =>
@@ -57,16 +58,19 @@ static class HistoryView
             : history.Read == 0 ? "No commits yet" : "No commits match";
     }
 
-    static Node Subject(VirtualRow<int> row, Workspace workspace)
+    /// <summary>The names on each commit, by its hash, the checked out branch first.</summary>
+    static Dictionary<string, Ref[]> NamesOf(RepositoryState state) => state.Refs.GroupBy(static r => r.Hash)
+        .ToDictionary(static g => g.Key, g => g.OrderBy(r => r.Kind == RefKind.Branch && r.Name == state.Branch ? -1 : (int)r.Kind).ToArray());
+
+    static Node Subject(VirtualRow<int> row, Workspace workspace, Memo<Dictionary<string, Ref[]>> all)
     {
         var history = workspace.History;
         var names = Memo(() =>
         {
-            _ = workspace.State.Value;
             Span<char> hash = stackalloc char[64];
             hash = hash[..history.Log.HashLength];
             history.Log.WriteHash(row.Item, hash);
-            return history.Names.TryGetValue(hash, out var found) ? found : null;
+            return all.Value.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(hash, out var found) ? found : null;
         });
         var graph = Canvas(() => (history.Log, row.Item, Dark: Themes.Current.IsDark), (canvas, at) => Draw(canvas, history, at.Item));
         var parts = Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(5).Child(
@@ -80,7 +84,7 @@ static class HistoryView
         {
             Span<char> subject = stackalloc char[CommitLog.MostSubject];
             b.Append((ReadOnlySpan<char>)subject[..Encoding.UTF8.GetChars(history.Log.SubjectOf(row.Item), subject)]);
-        }).NoWrap().Truncate().Flex1().MinW(0));
+        }).Truncate().Flex1());
     }
 
     /// <summary>A branch or tag on a commit.</summary>
@@ -106,7 +110,7 @@ static class HistoryView
                 {
                     b.Append(At()?.Name);
                 }
-            }).NoWrap().Truncate().MinW(0).TextSize(10.5f).Medium()
+            }).Truncate().TextSize(10.5f).Medium()
                 .TextColor(t => At() is { Kind: RefKind.Branch } r && r.Name == workspace.State.Value.Branch ? t.TextOnAccent : t.Text));
     }
 
@@ -152,18 +156,20 @@ static class HistoryView
         static Node Fact(string name, Node value) => Div().FlexRow().Gap(8).Children(
             Text(name).W(52).FlexNone().TextEnd().TextColor(static t => t.TextMuted),
             value.Flex1().MinW(0).Selectable());
-        var message = Div().FlexCol().Gap(8).P(12).MaxH(Length.Fraction(0.55f)).FlexNone().OverflowYScroll().BorderB(1).BorderColor(static t => t.Border)
-            .Hidden(() => history.Details.Value is null)
-            .Children(
-                Text(() => Split(history.Details.Value).Subject).SemiBold().Selectable(),
-                Text(() => Split(history.Details.Value).Body).Selectable().Hidden(() => Split(history.Details.Value).Body.Length == 0),
+        static Node About(Memo<CommitDetails> of)
+        {
+            var message = Memo(() => Split(of.Value.Message));
+            return Div().FlexCol().Gap(8).P(12).MaxH(Length.Fraction(0.55f)).FlexNone().OverflowYScroll().BorderB(1).BorderColor(static t => t.Border).Children(
+                Text(() => message.Value.Subject).SemiBold().Selectable(),
+                Text(() => message.Value.Body).Selectable().Hidden(() => message.Value.Body.Length == 0),
                 Div().FlexCol().Gap(3).TextSize(11).Children(
-                    Fact("Author", Text(() => history.Details.Value is { } d ? $"{d.Author} <{d.AuthorAddress}>" : "")),
-                    Fact("Date", Text(() => history.Details.Value is { } d ? d.AuthorTime.ToLocalTime().ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture) : "")),
-                    Fact("Commit", Text(() => history.Details.Value?.Hash ?? "").FontMono().TextSize(10.5f))));
+                    Fact("Author", Text(() => $"{of.Value.Author} <{of.Value.AuthorAddress}>")),
+                    Fact("Date", Text(() => of.Value.AuthorTime.ToLocalTime().ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture))),
+                    Fact("Commit", Text(() => of.Value.Hash).FontMono().TextSize(10.5f))));
+        }
+
         var files = Mac.List(history.Files.List, () => history.Files.Files, static f => f.Path, 24, Look.File);
-        return Div().Flex1().MinH(0).FlexCol().Children(
-            message,
+        return Div().Flex1().MinH(0).FlexCol().ShowFollowing(() => history.Details.Value, About).Children(
             Look.Strip(Text(b =>
             {
                 int count = history.Files.Files.Count;
@@ -175,9 +181,8 @@ static class HistoryView
                 new MenuAction("Copy Path", () => workspace.Copy(history.Files.Chosen?.Path))));
     }
 
-    static (string Subject, string Body) Split(CommitDetails? details)
+    static (string Subject, string Body) Split(string message)
     {
-        string message = details?.Message ?? "";
         int end = message.IndexOf('\n');
         return end < 0 ? (message, "") : (message[..end], message[end..].Trim());
     }

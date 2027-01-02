@@ -83,7 +83,7 @@ static class Look
     };
 
     /// <summary>A line of text that ends in dots where it doesn't fit.</summary>
-    public static Node Line(Func<string> text) => Text(text).NoWrap().Truncate().MinW(0);
+    public static Node Line(Func<string> text) => Text(text).Truncate();
 
     /// <summary>What a pane says in the middle when it has nothing to show.</summary>
     public static Node Empty(Func<string> text) => Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20)

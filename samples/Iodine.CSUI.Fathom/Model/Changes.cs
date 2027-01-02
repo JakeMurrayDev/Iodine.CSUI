@@ -54,7 +54,7 @@ sealed class Changes
     public void Take(WorkingCopy copy)
     {
         using var _ = BatchScope();
-        bool staged = Untrack(() => Staged.Chosen) is not null;
+        bool staged = Staged.Chosen is not null;
         _copy.Value = copy;
         Known.Value = true;
         // one file stays chosen, in the list the last one was in while that has any
@@ -63,13 +63,13 @@ sealed class Changes
         Unstaged.Take(copy.Unstaged, chooses: !inStaged);
     }
 
-    public void StageChosen() => Stage(Untrack(() => Unstaged.AllChosen));
+    public void StageChosen() => Stage([.. Unstaged.AllChosen]);
 
-    public void UnstageChosen() => Unstage(Untrack(() => Staged.AllChosen));
+    public void UnstageChosen() => Unstage([.. Staged.AllChosen]);
 
-    public void StageAll() => Stage(Untrack(() => Unstaged.Files));
+    public void StageAll() => Stage(Unstaged.Files);
 
-    public void UnstageAll() => Unstage(Untrack(() => Staged.Files));
+    public void UnstageAll() => Unstage(Staged.Files);
 
     void Stage(IReadOnlyList<FileChange> files)
     {
@@ -96,9 +96,9 @@ sealed class Changes
     /// <param name="end">The line after the last.</param>
     public void MoveLines(int first, int end)
     {
-        if (Untrack(() => TakesParts) && Diff.Document is { } document)
+        if (TakesParts && Diff.Document is { } document)
         {
-            bool unstages = Untrack(() => Diff.Source) == DiffSource.Staged;
+            bool unstages = Diff.Source == DiffSource.Staged;
             if (document.MakePatch(i => i >= first && i < end, unstages) is { } patch)
             {
                 _workspace.Act(() => _workspace.Repository.ApplyToIndex(patch, unstages));
@@ -110,7 +110,7 @@ sealed class Changes
     {
         if (Diff.Document is { } document)
         {
-            var (first, end) = document.HunkOf(line, Untrack(() => Diff.Read));
+            var (first, end) = document.HunkOf(line, Diff.Read);
             MoveLines(first, end);
         }
     }
@@ -118,14 +118,13 @@ sealed class Changes
     /// <summary>Asks before the changes to the files chosen are thrown away. Files git doesn't know can't be put back, so they are left out.</summary>
     public void AskToDiscard()
     {
-        if (!Asking.Peek())
-        {
-            Discarding = [.. Untrack(() => Unstaged.AllChosen).Where(CanDiscard)];
-            Asking.Value = Discarding.Count > 0;
-        }
+        Discarding = [.. Unstaged.AllChosen.Where(CanDiscard)];
+        Asking.Value = true;
     }
 
-    public static bool CanDiscard(FileChange file) => file.Kind is ChangeKind.Modified or ChangeKind.Deleted or ChangeKind.TypeChanged;
+    public bool CanDiscardChosen => !Asking.Value && Unstaged.AllChosen.Any(CanDiscard);
+
+    static bool CanDiscard(FileChange file) => file.Kind is ChangeKind.Modified or ChangeKind.Deleted or ChangeKind.TypeChanged;
 
     /// <summary>Puts the files asked about back as they are staged or committed.</summary>
     public void Discard()
@@ -142,11 +141,6 @@ sealed class Changes
 
     public void Commit()
     {
-        if (!Untrack(() => CanCommit))
-        {
-            return;
-        }
-
         string message = Message.Peek();
         Committing.Value = true;
         bool done = false;

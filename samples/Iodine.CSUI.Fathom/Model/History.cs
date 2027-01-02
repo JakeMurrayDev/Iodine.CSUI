@@ -76,9 +76,6 @@ sealed class History
     /// <summary>The rows the table lists. Each row asks for them as it is reused, so they are made only when they change.</summary>
     public RowList Rows => _found.Value ?? _read.Value;
 
-    /// <summary>The names on each commit, by its hash, the checked out branch first.</summary>
-    public Dictionary<string, Ref[]>.AlternateLookup<ReadOnlySpan<char>> Names { get; private set; } = new Dictionary<string, Ref[]>().GetAlternateLookup<ReadOnlySpan<char>>();
-
     /// <summary>The graph's lines at a row.</summary>
     public (GraphPage Page, int Row) GraphAt(int row) => _graph.At(row, _read.Peek().Count);
 
@@ -105,7 +102,6 @@ sealed class History
     /// <summary>Lists the newest commits, with the one checked out chosen, and reads all of them in their order.</summary>
     public void Begin(FirstLook look)
     {
-        Names = NamesOf(look.State).GetAlternateLookup<ReadOnlySpan<char>>();
         _wanted = look.State.Head is { } head ? (head, false) : null;
         Take(look.Newest, look.Newest.Read);
         Reload(look.State);
@@ -115,7 +111,6 @@ sealed class History
     public void Reload(RepositoryState state)
     {
         _reading?.Cancel();
-        Names = NamesOf(state).GetAlternateLookup<ReadOnlySpan<char>>();
         if (_read.Peek().Count == 0 && state.Head is { } head)
         {
             _wanted = (head, false);
@@ -145,9 +140,6 @@ sealed class History
     }
 
     int LastShown() => Table.Layout is VirtualList<int> list ? list.Rendered.End : 0;
-
-    static Dictionary<string, Ref[]> NamesOf(RepositoryState state) => state.Refs.GroupBy(static r => r.Hash)
-        .ToDictionary(static g => g.Key, g => g.OrderBy(r => r.Kind == RefKind.Branch && r.Name == state.Branch ? -1 : (int)r.Kind).ToArray());
 
     /// <summary>Lists what has been read, from another log or more of the same one.</summary>
     void Take(CommitLog log, int read)
@@ -226,7 +218,7 @@ sealed class History
         int row = _log.Peek().Find(hash);
         if (row >= 0 && row < _read.Peek().Count)
         {
-            if (Untrack(() => Rows).IndexOf(row) < 0)
+            if (Rows.IndexOf(row) < 0)
             {
                 Query.Value = "";
                 _found.Value = null;
@@ -279,7 +271,7 @@ sealed class History
             _found.Value = null;
             if (kept >= 0)
             {
-                After(TimeSpan.Zero, () => Table.Layout?.ScrollToIndex(kept, ScrollAlign.Center));
+                Table.Layout?.ScrollToIndex(kept, ScrollAlign.Center);
             }
 
             return;

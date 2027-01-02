@@ -194,15 +194,15 @@ public sealed class FathomTests
     {
         s.W.Click(s.W.Get(Role.TreeItem, "Tags"));
         s.Settle();
-        s.Workspace.Page.Value.Should().Be(Page.History);
+        s.Workspace.Page.Should().Be(Page.History);
         s.W.Click(s.W.Get(Role.TreeItem, "Changes 5"));
         s.Settle();
-        s.Workspace.Page.Value.Should().Be(Page.Changes);
+        s.Workspace.Page.Should().Be(Page.Changes);
 
         string branch = s.Git("for-each-ref", "--format=%(refname:short)", "refs/heads").Split('\n').First(static b => b != "main");
         s.W.Click(s.W.Get(Role.TreeItem, branch));
         s.Settle();
-        s.Workspace.Page.Value.Should().Be(Page.History);
+        s.Workspace.Page.Should().Be(Page.History);
         s.History.Selected.Should().Be(s.Git("rev-parse", branch));
         s.W.QueryAll(Role.Row).Should().Contain(r => r.Name.Contains(branch, StringComparison.Ordinal), "the table scrolls to the commit");
     });
@@ -395,7 +395,7 @@ public sealed class FathomTests
     {
         foreach (var page in new[] { Page.History, Page.Changes })
         {
-            s.Workspace.Page.Value = page;
+            s.Workspace.Show(page);
             s.Settle();
             s.W.Boxes().Should().NotBeEmpty();
             s.W.QueryAll(Role.Button).Should().OnlyContain(static b => b.Name.Length > 0);
@@ -449,7 +449,7 @@ public sealed class FathomTests
     {
         foreach (var page in new[] { Page.History, Page.Changes })
         {
-            s.Workspace.Page.Value = page;
+            s.Workspace.Show(page);
             s.Settle();
             s.W.Advance(TimeSpan.FromSeconds(1));
             long drawn = UI.FramesDrawn;

@@ -78,7 +78,7 @@ sealed class App(TextSystem text, string? dataFolder)
         var page = SignalWindow.Mount(platform, () => build()
             .OnAction<OpenRepository>(_ => Choose())
             .OnAction<CloseWindow>(_ => platform.Close())
-            .OnAction<RevealRepository>(_ => Finder.Reveal(workspace?.Repository.Root))
+            .OnAction<RevealRepository>(_ => Finder.Reveal(workspace!.Repository.Root), () => workspace is not null)
             .OnDrop<DroppedFile>((dropped, _) => Report(Open(Directory.Exists(dropped.Path) ? dropped.Path : Path.GetDirectoryName(dropped.Path)!), workspace)));
         page.Keymap = RepositoryView.Keys().Bind("secondary-o", new OpenRepository()).Bind("secondary-w", new CloseWindow());
         page.MenuBar = Menus(workspace);
@@ -131,7 +131,7 @@ sealed class App(TextSystem text, string? dataFolder)
             NativeMenuItem.For("Open Repository…", new OpenRepository()),
             NativeMenuItem.Of(new NativeMenu("Open Recent", [.. Recent.Folders.Select(folder => NativeMenuItem.Run(Recent.Short(folder), () => Report(Open(folder), workspace)))])),
             NativeMenuItem.Separator(),
-            NativeMenuItem.For("Show in Finder", new RevealRepository()).Enabled(() => workspace is not null),
+            NativeMenuItem.For("Show in Finder", new RevealRepository()),
             NativeMenuItem.For("Close Window", new CloseWindow()));
         if (workspace is null)
         {
@@ -143,19 +143,19 @@ sealed class App(TextSystem text, string? dataFolder)
             file,
             NativeMenuBar.Edit(),
             new NativeMenu("View",
-                NativeMenuItem.For("Changes", new ShowPage(Page.Changes)).Checked(() => workspace.Page.Value == Page.Changes),
-                NativeMenuItem.For("History", new ShowPage(Page.History)).Checked(() => workspace.Page.Value == Page.History),
+                NativeMenuItem.For("Changes", new ShowPage(Page.Changes)).Checked(() => workspace.Page == Page.Changes),
+                NativeMenuItem.For("History", new ShowPage(Page.History)).Checked(() => workspace.Page == Page.History),
                 NativeMenuItem.Separator(),
                 NativeMenuItem.For("Find Commits", new FindCommit()),
                 NativeMenuItem.For("Read Again", new ReadAgain())),
             new NativeMenu("Repository",
-                NativeMenuItem.For("Stage Selected Files", new StageChosen()).Enabled(() => workspace.Changes.Unstaged.Chosen is not null),
-                NativeMenuItem.For("Unstage Selected Files", new UnstageChosen()).Enabled(() => workspace.Changes.Staged.Chosen is not null),
-                NativeMenuItem.For("Discard Changes…", new DiscardChosen()).Enabled(() => workspace.Changes.Unstaged.AllChosen.Any(Changes.CanDiscard)),
+                NativeMenuItem.For("Stage Selected Files", new StageChosen()),
+                NativeMenuItem.For("Unstage Selected Files", new UnstageChosen()),
+                NativeMenuItem.For("Discard Changes…", new DiscardChosen()),
                 NativeMenuItem.Separator(),
-                NativeMenuItem.For("Commit", new CommitStaged()).Enabled(() => workspace.Changes.CanCommit),
+                NativeMenuItem.For("Commit", new CommitStaged()),
                 NativeMenuItem.Separator(),
-                NativeMenuItem.For("Copy Commit Hash", new CopyHash()).Enabled(() => workspace.History.Selected is not null)),
+                NativeMenuItem.For("Copy Commit Hash", new CopyHash())),
             NativeMenuBar.Window());
     }
 }

@@ -24,7 +24,9 @@ sealed class FileList
                 }
             },
         };
-        List = new ListBox<string>(new ListCollection<FileChange, string>(() => _files.Value, static f => f.Path, static f => f.Name), Selection)
+        var items = new ListCollection<FileChange, string>(() => _files.Value, static f => f.Path, static f => f.Name);
+        AllChosen = items.Selected(Selection);
+        List = new ListBox<string>(items, Selection)
         {
             OnAction = acted is null ? null : _ => acted(),
         };
@@ -40,7 +42,7 @@ sealed class FileList
     public FileChange? Chosen => Selection.TryGetFirst(out string? path) && List.Items.IndexOf(path) is >= 0 and var i ? _files.Value[i] : null;
 
     /// <summary>Every file chosen, in the order listed.</summary>
-    public IReadOnlyList<FileChange> AllChosen => [.. _files.Value.Where(f => Selection.IsSelected(f.Path))];
+    public SelectedItems<FileChange, string> AllChosen { get; }
 
     /// <summary>Chooses a file that a menu is opened over, unless it is one of those chosen already.</summary>
     public void PointAt(string path)

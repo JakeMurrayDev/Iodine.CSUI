@@ -32,7 +32,7 @@ static class DiffView
         return Div().Flex1().MinH(0).FlexCol().Children(
             Head(diff, changes),
             Div().Flex1().MinH(0).FlexCol().Children(
-                diff.Selection.Root(view.Flex1().OverflowScroll().Label("Diff").Role(Role.Group).Bg(static t => t.Background)),
+                diff.Selection.Root(view.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),
                 Look.Empty(() => What(diff)).Hidden(() => What(diff).Length == 0)));
     }
 
@@ -57,7 +57,7 @@ static class DiffView
                 .Hidden(() => !changes.TakesParts || diff.ChosenLines is null)
                 .OnClick(_ =>
                 {
-                    if (Untrack(() => diff.ChosenLines) is var (first, end))
+                    if (diff.ChosenLines is var (first, end))
                     {
                         changes.MoveLines(first, end);
                     }
@@ -124,7 +124,7 @@ static class DiffView
             gutter.Child(Mac.Button(Text(() => diff.Source == DiffSource.Staged ? "Unstage Hunk" : "Stage Hunk").Font(FontFamily.SystemUI), size: MacControlSize.Mini)
                 .Absolute().Start(6).Top(1)
                 .Hidden(() => line.Value.Line.Kind != DiffLineKind.Hunk || !changes.TakesParts)
-                .OnClick(_ => changes.MoveHunk(Untrack(() => row.Item))));
+                .OnClick(_ => changes.MoveHunk(row.Item)));
         }
 
         return Div().H(Look.CodeRow).MinW(() => width.Value).FlexRow().ItemsCenter().FixedTextSize().FontMono().TextSize(Look.CodeSize)

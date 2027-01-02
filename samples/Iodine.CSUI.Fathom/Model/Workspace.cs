@@ -15,6 +15,9 @@ enum Page : byte
 /// </summary>
 sealed class Workspace : IDisposable
 {
+    /// <summary>The pages' keys in the sidebar. Every other key there is a name's, or a heading's.</summary>
+    public const string ChangesKey = "changes", HistoryKey = "history";
+
     readonly Opening _opening;
     SignalWindow? _window;
     FolderWatcher? _watcher;
@@ -28,6 +31,8 @@ sealed class Workspace : IDisposable
         Repository = opening.Repository.GetAwaiter().GetResult();
         History = new History(this);
         Changes = new Changes(this);
+        Place = new SelectionModel<string> { DisallowEmpty = true, OnChange = Go };
+        Choose(HistoryKey);
     }
 
     public Repository Repository { get; }
@@ -42,7 +47,11 @@ sealed class Workspace : IDisposable
     /// <summary>Whether <see cref="State"/> has been read.</summary>
     public Signal<bool> Opened { get; } = Signal(false);
 
-    public Signal<Page> Page { get; } = Signal(Fathom.Page.History);
+    /// <summary>What is chosen in the sidebar: a page, or a name in the history.</summary>
+    public SelectionModel<string> Place { get; }
+
+    /// <summary>The page shown.</summary>
+    public Page Page => Place.IsSelected(ChangesKey) ? Page.Changes : Page.History;
 
     /// <summary>What went wrong, for the window to say; <see langword="null"/> once it is dismissed.</summary>
     public Signal<string?> Problem { get; } = Signal<string?>(null);
@@ -74,6 +83,40 @@ sealed class Workspace : IDisposable
                 Refresh();
             }
         });
+    }
+
+    /// <summary>Shows a page. A name chosen in the history stays so while that is the page.</summary>
+    public void Show(Page page)
+    {
+        if (Page != page)
+        {
+            Choose(page == Page.Changes ? ChangesKey : HistoryKey);
+        }
+    }
+
+    void Choose(string place)
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        Place.Replace(place, ref details);
+    }
+
+    /// <summary>Goes to the commit of a name that is chosen. A heading can't be.</summary>
+    void Go(ReadOnlySpan<string> keys, ref ChangeDetails details)
+    {
+        string key = keys[0];
+        if (key is ChangesKey or HistoryKey)
+        {
+            return;
+        }
+
+        if (State.Peek().Refs.FirstOrDefault(r => r.FullName == key) is { } name)
+        {
+            History.GoTo(name.Hash);
+        }
+        else
+        {
+            details.Cancel();
+        }
     }
 
     /// <summary>Runs work that ends with the window. A failure of git's is shown; anything else is a defect.</summary>
