@@ -1,7 +1,28 @@
 #nullable enable
 *REMOVED*static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24) -> Iodine.CSUI.Node
 *REMOVED*static Iodine.CSUI.Skins.Mac.Mac.SplitView(Iodine.CSUI.Node first, Iodine.CSUI.Node second, Iodine.CSUI.Signal<float>! size, float least, float most, string! label, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false) -> Iodine.CSUI.Node
+Iodine.CSUI.Skins.Mac.MacListOptions
+Iodine.CSUI.Skins.Mac.MacListOptions.<Clone>$() -> Iodine.CSUI.Skins.Mac.MacListOptions!
+Iodine.CSUI.Skins.Mac.MacListOptions.Empty.get -> System.Func<Iodine.CSUI.Node>?
+Iodine.CSUI.Skins.Mac.MacListOptions.Empty.init -> void
+Iodine.CSUI.Skins.Mac.MacListOptions.Equals(Iodine.CSUI.Skins.Mac.MacListOptions? other) -> bool
+Iodine.CSUI.Skins.Mac.MacListOptions.Fills.get -> bool
+Iodine.CSUI.Skins.Mac.MacListOptions.Fills.init -> void
+Iodine.CSUI.Skins.Mac.MacListOptions.Label.get -> string?
+Iodine.CSUI.Skins.Mac.MacListOptions.Label.init -> void
+Iodine.CSUI.Skins.Mac.MacListOptions.MacListOptions() -> void
+Iodine.CSUI.Skins.Mac.MacListOptions.RowHeight.get -> float
+Iodine.CSUI.Skins.Mac.MacListOptions.RowHeight.init -> void
+override Iodine.CSUI.Skins.Mac.MacListOptions.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Mac.MacListOptions.GetHashCode() -> int
+override Iodine.CSUI.Skins.Mac.MacListOptions.ToString() -> string!
 static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.Skins.Mac.MacListOptions! options) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content, Iodine.CSUI.Skins.Mac.MacListOptions! options) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number, Iodine.CSUI.Skins.Mac.MacControlSize size) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.SplitView(Iodine.CSUI.Node first, Iodine.CSUI.Node second, Iodine.CSUI.Signal<float>! size, float least, float most, string! label, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false, float? usual = null, float leastOther = 0) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Table<T, TKey>(Iodine.Headless.CSUI.Table<TKey>! table, Iodine.CSUI.ListCollection<T, TKey>! rows, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacColumn<T>!> columns, Iodine.CSUI.Skins.Mac.MacListOptions! options) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Table<T, TKey>(Iodine.Headless.CSUI.Table<TKey>! table, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacRowColumn<T>!> columns, Iodine.CSUI.Skins.Mac.MacListOptions! options) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.MacListOptions.operator !=(Iodine.CSUI.Skins.Mac.MacListOptions? left, Iodine.CSUI.Skins.Mac.MacListOptions? right) -> bool
+static Iodine.CSUI.Skins.Mac.MacListOptions.operator ==(Iodine.CSUI.Skins.Mac.MacListOptions? left, Iodine.CSUI.Skins.Mac.MacListOptions? right) -> bool

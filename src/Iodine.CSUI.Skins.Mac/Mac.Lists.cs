@@ -97,18 +97,27 @@ public static partial class Mac
     public static Node List<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
         string? label = null, Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true)
         where T : notnull
+        where TKey : notnull =>
+        ListOf(new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears }, items, content, label, rowHeight, fills: false, null);
+
+    /// <summary>Builds a list of a headless one, with a row for every item and the options given.</summary>
+    /// <remarks>
+    /// The app keeps <paramref name="list"/> to give a row focus, to read the rows selected and to show an item. What it says of the
+    /// keys, the selection, a context menu for the rows and what is selected after a removal holds here.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order shown: those of the list box.</param>
+    /// <param name="content">Builds a row's content from its item.</param>
+    /// <param name="options">How the list looks and is named.</param>
+    /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it or it <see cref="MacListOptions.Fills"/>.</returns>
+    public static Node List<T, TKey>(HL.ListBox<TKey> list, ListCollection<T, TKey> items, Func<T, Node> content, MacListOptions options)
+        where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
-        var root = Div().W(220).H(200).FixedTextSize().FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
-            .OverflowYScroll()
-            .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))).H(rowHeight), items.KeyOf(item)));
-        if (label is not null)
-        {
-            root.Label(label);
-        }
-
-        return list.Root(root);
+        ArgumentNullException.ThrowIfNull(options);
+        return ListOf(list, items, content, options.Label, options.RowHeight, options.Fills, options.Empty);
     }
 
     /// <summary>Builds a table: a header of column titles over rows of cells, selectable as a list's rows are, as AppKit draws one.</summary>
@@ -129,9 +138,34 @@ public static partial class Mac
     public static Node Table<T, TKey>(ListCollection<T, TKey> rows, ReadOnlySpan<MacColumn<T>> columns, SelectionModel<TKey>? selection = null,
         Signal<HL.SortDescriptor?>? sort = null, string? label = null, Action<TKey>? onAction = null, float rowHeight = 24)
         where T : notnull
+        where TKey : notnull =>
+        TableOf(new HL.Table<TKey>(rows, selection, sort) { OnAction = onAction }, rows, columns, label, rowHeight, fills: false, null);
+
+    /// <summary>Builds a table of a headless table, with a row for every item and the options given.</summary>
+    /// <remarks>
+    /// The app keeps <paramref name="table"/> to give a row or a cell focus, to read the rows selected and to begin an edit. What
+    /// it says of the keys, the selection, a context menu for the rows and editing holds here.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items the rows show.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="table">The table, which holds the items' keys, the selection, the sort and what an action does.</param>
+    /// <param name="rows">The items, in the order shown: those of the table.</param>
+    /// <param name="columns">The columns, in order.</param>
+    /// <param name="options">How the table looks and is named.</param>
+    /// <returns>The table's node, 200 points high unless the app sizes it or it <see cref="MacListOptions.Fills"/>.</returns>
+    public static Node Table<T, TKey>(HL.Table<TKey> table, ListCollection<T, TKey> rows, ReadOnlySpan<MacColumn<T>> columns, MacListOptions options)
+        where T : notnull
         where TKey : notnull
     {
-        var table = new HL.Table<TKey>(rows, selection, sort) { OnAction = onAction };
+        ArgumentNullException.ThrowIfNull(options);
+        return TableOf(table, rows, columns, options.Label, options.RowHeight, options.Fills, options.Empty);
+    }
+
+    static Node TableOf<T, TKey>(HL.Table<TKey> table, ListCollection<T, TKey> rows, ReadOnlySpan<MacColumn<T>> columns,
+        string? label, float rowHeight, bool fills, Func<Node>? empty)
+        where T : notnull
+        where TKey : notnull
+    {
         var cols = columns.ToArray();
         var header = Div().FlexRow().H(26).Px(6).BorderB(1).BorderColor(static t => t.Border).TextSize(11).TextColor(MacColors.SecondaryLabel);
         foreach (var column in cols)
@@ -150,14 +184,7 @@ public static partial class Mac
 
                 return table.Row(row, rows.KeyOf(item));
             });
-        var root = Div().H(200).FixedTextSize().FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background).OverflowHidden()
-            .Children(table.Header(header), body);
-        if (label is not null)
-        {
-            root.Label(label);
-        }
-
-        return table.Root(root);
+        return table.Root(Named(Pane(Div(), 0, fills).FlexCol().OverflowHidden().Children(table.Header(header), OrEmpty(body, table.Rows, empty)), label));
     }
 
     /// <summary>Builds a list of any length in AppKit's inset style, with rows only for the items in view.</summary>
@@ -177,12 +204,30 @@ public static partial class Mac
     public static Node List<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
         Func<VirtualRow<T>, Node> content)
         where T : notnull
+        where TKey : notnull =>
+        ListOf(list, items, key, content, null, rowHeight, fills: false, null);
+
+    /// <summary>Builds a list of any length, with rows only for the items in view and the options given.</summary>
+    /// <remarks>
+    /// It behaves and looks as the list
+    /// <see cref="List{T, TKey}(HL.ListBox{TKey}, ListCollection{T, TKey}, Func{T, Node}, MacListOptions)"/>
+    /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order of the list box's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="content">Builds a row's content.</param>
+    /// <param name="options">How the list looks and is named.</param>
+    /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it or it <see cref="MacListOptions.Fills"/>.</returns>
+    public static Node List<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<VirtualRow<T>, Node> content,
+        MacListOptions options)
+        where T : notnull
         where TKey : notnull
     {
-        var rows = VirtualList(items, rowHeight, row => list.Item(Row(Div().Px(6).Child(content(row))).H(rowHeight), row, key));
-        list.Layout = rows;
-        Node root = rows;
-        return list.Root(root.W(220).H(200).FixedTextSize().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background));
+        ArgumentNullException.ThrowIfNull(options);
+        return ListOf(list, items, key, content, options.Label, options.RowHeight, options.Fills, options.Empty);
     }
 
     /// <summary>Builds a table of any length, with rows only for the items in view, as AppKit draws one.</summary>
@@ -202,6 +247,80 @@ public static partial class Mac
     /// <returns>The table's node, 200 points high unless the app sizes it.</returns>
     public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
         ReadOnlySpan<MacRowColumn<T>> columns)
+        where T : notnull
+        where TKey : notnull =>
+        TableOf(table, items, key, columns, null, rowHeight, fills: false, null);
+
+    /// <summary>Builds a table of any length, with rows only for the items in view and the options given.</summary>
+    /// <remarks>
+    /// It behaves and looks as the table
+    /// <see cref="Table{T, TKey}(HL.Table{TKey}, ListCollection{T, TKey}, ReadOnlySpan{MacColumn{T}}, MacListOptions)"/>
+    /// builds. Rows are reused as the table scrolls, so its columns' cells read their item in bindings.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items the rows show.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="table">The table, which holds the items' keys, the selection, the sort and what an action does.</param>
+    /// <param name="items">The items, in the order of the table's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="columns">The columns, in order.</param>
+    /// <param name="options">How the table looks and is named.</param>
+    /// <returns>The table's node, 200 points high unless the app sizes it or it <see cref="MacListOptions.Fills"/>.</returns>
+    public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, ReadOnlySpan<MacRowColumn<T>> columns,
+        MacListOptions options)
+        where T : notnull
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return TableOf(table, items, key, columns, options.Label, options.RowHeight, options.Fills, options.Empty);
+    }
+
+    static Node ListOf<T, TKey>(HL.ListBox<TKey> list, ListCollection<T, TKey> items, Func<T, Node> content,
+        string? label, float rowHeight, bool fills, Func<Node>? empty)
+        where T : notnull
+        where TKey : notnull
+    {
+        var root = Pane(Div(), 220, fills).FlexCol().P(6).OverflowYScroll()
+            .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))).H(rowHeight), items.KeyOf(item)));
+        return list.Root(Named(OrEmpty(root, list.Items, empty), label));
+    }
+
+    static Node ListOf<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<VirtualRow<T>, Node> content,
+        string? label, float rowHeight, bool fills, Func<Node>? empty)
+        where T : notnull
+        where TKey : notnull
+    {
+        var rows = VirtualList(items, rowHeight, row => list.Item(Row(Div().Px(6).Child(content(row))).H(rowHeight), row, key));
+        list.Layout = rows;
+        return list.Root(Named(OrEmpty(Pane(rows, 220, fills).P(6), list.Items, empty), label));
+    }
+
+    /// <summary>Draws the box a list or a table is in: one of its own size with a border and round corners, or the room it is given.</summary>
+    static Node Pane(Node node, float width, bool fills)
+    {
+        node.FixedTextSize().Bg(static t => t.Background);
+        if (fills)
+        {
+            return node.Flex1().MinW(0).MinH(0);
+        }
+
+        node.H(200).Rounded(8).Border(1).BorderColor(static t => t.Border);
+        return width > 0 ? node.W(width) : node;
+    }
+
+    static Node Named(Node node, string? label) => label is null ? node : node.Label(label);
+
+    /// <summary>Adds what a list shows in its middle while it has no rows.</summary>
+    static Node OrEmpty<TKey>(Node rows, IKeyedCollection<TKey> items, Func<Node>? empty)
+        where TKey : notnull =>
+        empty is null ? rows : WithEmpty(rows, items, empty);
+
+    static Node WithEmpty<TKey>(Node rows, IKeyedCollection<TKey> items, Func<Node> empty)
+        where TKey : notnull =>
+        rows.Show(() => items.Count == 0, () =>
+            Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20).TextCenter().TextColor(MacColors.SecondaryLabel).Child(empty()));
+
+    static Node TableOf<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, ReadOnlySpan<MacRowColumn<T>> columns,
+        string? label, float rowHeight, bool fills, Func<Node>? empty)
         where T : notnull
         where TKey : notnull
     {
@@ -224,8 +343,8 @@ public static partial class Mac
         });
         table.Layout = rows;
         Node body = rows;
-        return table.Root(Div().H(200).FixedTextSize().FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
-            .OverflowHidden().Children(table.Header(header), body.Flex1().P(6)));
+        return table.Root(Named(Pane(Div(), 0, fills).FlexCol().OverflowHidden().Children(
+            table.Header(header), OrEmpty(body.Flex1().P(6), table.Rows, empty)), label));
     }
 
     static void AddCell<TKey>(HL.Table<TKey> table, Node row, Node cell, Node content, bool first)
